@@ -3,6 +3,7 @@ import path from "path";
 import devtools from "solid-devtools/vite";
 import { defineConfig } from "vite-plus";
 import solidPlugin from "vite-plugin-solid";
+import { spaPages } from "./plugins/spa-pages";
 import { zigBuild } from "./plugins/zig-build";
 
 export default defineConfig({
@@ -39,6 +40,8 @@ export default defineConfig({
 		solidPlugin(),
 		tailwindcss(),
 		zigBuild({ cwd: "game" }),
+		// Keep in sync with the <Route>s in src/app.tsx.
+		spaPages({ routes: ["/experience", "/projects", "/libs"] }),
 	],
 	resolve: {
 		alias: {
