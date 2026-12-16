@@ -1,6 +1,9 @@
 { pkgs, config, ... }:
 
 {
+  # No C toolchain in the shell: Zig and emscripten bring their own compilers.
+  stdenv = pkgs.stdenvNoCC;
+
   languages.javascript = {
     enable = true;
     package = pkgs.nodejs_24;
