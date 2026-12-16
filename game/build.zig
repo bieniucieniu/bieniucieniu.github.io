@@ -1,17 +1,15 @@
 //! Build graph for the background game. The C libraries live in `build/`:
 //!   build/raylib.zig      raylib C build (web)
-//!   build/box2d.zig       Box2D C build (web + native for tests)
 //!   build/emscripten.zig  emscripten sysroot + emcc link
 //!
 //! Steps:
 //!   zig build        zig-out/chicks.{mjs,wasm,d.mts}, imported by ../src/lib/chicks.ts
-//!   zig build test   pure maths + Box2D wrapper tests (native)
+//!   zig build test   maths + physics tests (native)
 //!
 //! Needs emcc and its sysroot: run inside the devenv shell (../devenv.nix).
 
 const std = @import("std");
 const raylib = @import("build/raylib.zig");
-const box2d = @import("build/box2d.zig");
 const emscripten = @import("build/emscripten.zig");
 
 pub fn build(b: *std.Build) void {
@@ -21,22 +19,15 @@ pub fn build(b: *std.Build) void {
 
     // ---- tests (native) ---------------------------------------------------
     const host = b.graph.host;
-    const test_step = b.step("test", "Run maths and Box2D wrapper tests");
-    const math_tests = b.addTest(.{ .root_module = b.createModule(.{
-        .root_source_file = b.path("src/math.zig"),
-        .target = host,
-        .optimize = .debug,
-    }) });
-    test_step.dependOn(&b.addRunArtifact(math_tests).step);
-
-    const box2d_tests_mod = b.createModule(.{
-        .root_source_file = b.path("src/box2d.zig"),
-        .target = host,
-        .optimize = .debug,
-        .imports = &.{.{ .name = "box2d_c", .module = translate(b, host, .debug, null, "src/c/box2d_c.h", box2d.includeDir(b)) }},
-    });
-    box2d_tests_mod.linkLibrary(box2d.build(b, host, .debug, null));
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = box2d_tests_mod })).step);
+    const test_step = b.step("test", "Run maths and physics tests");
+    for ([_][]const u8{ "src/math.zig", "src/physics.zig" }) |root| {
+        const tests = b.addTest(.{ .root_module = b.createModule(.{
+            .root_source_file = b.path(root),
+            .target = host,
+            .optimize = .debug,
+        }) });
+        test_step.dependOn(&b.addRunArtifact(tests).step);
+    }
 
     // ---- web --------------------------------------------------------------
     const install = b.getInstallStep();
@@ -58,7 +49,6 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .imports = &.{
             .{ .name = "raylib_c", .module = translate(b, target, optimize, sysroot, "src/c/raylib_c.h", raylib.srcDir(b)) },
-            .{ .name = "box2d_c", .module = translate(b, target, optimize, sysroot, "src/c/box2d_c.h", box2d.includeDir(b)) },
         },
     });
     const game = b.addLibrary(.{ .name = "chicks", .linkage = .static, .root_module = game_mod });
@@ -70,7 +60,7 @@ pub fn build(b: *std.Build) void {
         .exports = &.{ "chicks_click", "chicks_kill", "chicks_respawn" },
         .optimize = optimize,
         .pre_js = b.path("src/web/pre.js"),
-        .libs = &.{ game, raylib.build(b, target, optimize, sysroot), box2d.build(b, target, optimize, sysroot) },
+        .libs = &.{ game, raylib.build(b, target, optimize, sysroot) },
     });
     install.dependOn(&b.addInstallDirectory(.{
         .source_dir = out,

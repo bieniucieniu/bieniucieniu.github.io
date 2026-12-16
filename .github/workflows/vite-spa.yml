@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: nix profile add nixpkgs#devenv
 
-      # Fetched packages (raylib, Box2D), Zig's build cache and emscripten's
+      # Fetched packages (raylib), Zig's build cache and emscripten's
       # compiled system libraries.
       - uses: actions/cache@v4
         with:

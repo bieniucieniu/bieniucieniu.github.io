@@ -9,7 +9,7 @@
 
 const std = @import("std");
 pub const rl = @import("raylib.zig");
-pub const b2 = @import("box2d.zig");
+pub const physics = @import("physics.zig");
 pub const math = @import("math.zig");
 
 const Vector3 = rl.Vector3;
@@ -42,13 +42,13 @@ pub fn run(comptime Game: type, game: *Game, cfg: Config) void {
     emscripten_set_main_loop(S.frame, 0, true);
 }
 
-/// Box2D floor point (meters) at `height` above the ground, in 3D space.
-/// The Box2D plane (x, y) lies on the 3D ground plane (x, z); 3D Y is up.
-pub fn to3(p: b2.Vec2, height: f32) Vector3 {
+/// Floor point (meters, physics coordinates) at `height` above the ground, in
+/// 3D space. The physics plane (x, y) lies on the 3D ground plane (x, z); 3D Y is up.
+pub fn to3(p: math.Vec2, height: f32) Vector3 {
     return .{ .x = p.x, .y = height, .z = p.y };
 }
 
-/// Pixel-art look for top-down Box2D worlds: an orthographic Camera3D renders
+/// Pixel-art look for top-down 2D worlds: an orthographic Camera3D renders
 /// into a small render texture that is upscaled `pixel`× with point filtering.
 /// The texture always covers the whole window (see math.Viewport), and world
 /// scale stays fixed, so a bigger window shows more ground.
@@ -103,10 +103,10 @@ pub const LowResView = struct {
     }
 
     /// Half extents (meters) of the ground the view shows.
-    pub fn groundHalfExtents(self: LowResView) b2.Vec2 {
+    pub fn groundHalfExtents(self: LowResView) math.Vec2 {
         const aspect = @as(f32, @floatFromInt(self.vp.w)) / @as(f32, @floatFromInt(self.vp.h));
         const h = math.groundHalfExtents(self.cam.fovy, aspect, self.opts.pitch);
-        return b2.vec2(h.x, h.y);
+        return h;
     }
 
     pub fn begin(self: LowResView, bg: rl.Color) void {
@@ -134,16 +134,16 @@ pub const LowResView = struct {
         rl.c.DrawTexturePro(self.rt.texture, src, dest, .{ .x = 0, .y = 0 }, 0, rl.white);
     }
 
-    /// Ground point (Box2D coordinates) under a window-space position, or null
+    /// Ground point (physics coordinates) under a window-space position, or null
     /// if the ray misses the ground.
-    pub fn groundAt(self: LowResView, x: f32, y: f32) ?b2.Vec2 {
+    pub fn groundAt(self: LowResView, x: f32, y: f32) ?math.Vec2 {
         const p = self.vp.toFrame(x, y);
         const ray = rl.c.GetScreenToWorldRayEx(.{ .x = p.x, .y = p.y }, self.cam, self.vp.w, self.vp.h);
         const hit = math.rayGround(
             .{ .x = ray.position.x, .y = ray.position.y, .z = ray.position.z },
             .{ .x = ray.direction.x, .y = ray.direction.y, .z = ray.direction.z },
         ) orelse return null;
-        return b2.vec2(hit.x, hit.z);
+        return .{ .x = hit.x, .y = hit.z };
     }
 };
 
@@ -175,7 +175,7 @@ fn neg(v: Vector3) Vector3 {
 }
 
 /// Solid box with flat per-face lighting, turned by `yaw` around the vertical
-/// axis. `yaw` is a Box2D angle: local +x (length `size.x`) points along
+/// axis. `yaw` is a physics angle: local +x (length `size.x`) points along
 /// to3(cos yaw, sin yaw). `size` is full extents: x = length, y = height,
 /// z = width. Call inside a 3D mode.
 pub fn drawBox3(center: Vector3, size: Vector3, yaw: f32, color: rl.Color) void {

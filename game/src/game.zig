@@ -4,9 +4,10 @@
 //! one and the first to touch it eats it, the rest retarget or go back to
 //! wandering.
 //!
-//! Physics is a flat Box2D world with zero gravity. The floor (x, y) is drawn
-//! on the 3D ground plane (x, z) by engine.LowResView. The pen is exactly the
-//! ground the view shows, so the window edges are its walls.
+//! Physics is a flat world of circles with zero gravity (physics.zig). The
+//! floor (x, y) is drawn on the 3D ground plane (x, z) by engine.LowResView.
+//! The pen is exactly the ground the view shows, so the window edges are its
+//! walls (the world bounds).
 //!
 //! The canvas is transparent: the ground itself is the page's CSS background
 //! (src/index.css), so it shows before the game has loaded.
@@ -19,18 +20,20 @@
 const std = @import("std");
 const engine = @import("engine.zig");
 const rl = engine.rl;
-const b2 = engine.b2;
-const c = b2.c;
+const physics = engine.physics;
+const Vec2 = physics.Vec2;
 const to3 = engine.to3;
 const anim = engine.math.anim;
+
+fn vec2(x: f32, y: f32) Vec2 {
+    return .{ .x = x, .y = y };
+}
 
 const min_chicks = 6;
 const max_chicks = 48;
 const max_seeds = 64;
 const max_corpses = max_chicks * 2;
 const max_particles = 256;
-
-const wall_t: f32 = 0.25; // wall half thickness
 
 const chick_r: f32 = 0.3;
 const seed_r: f32 = 0.08;
@@ -46,9 +49,9 @@ const wander_speed: f32 = 1.2;
 const eat_time: f32 = 0.6;
 
 const Chick = struct {
-    body: b2.BodyId,
+    body: physics.Handle,
     heading: f32,
-    wander_dir: b2.Vec2,
+    wander_dir: Vec2,
     wander_timer: f32,
     pause_timer: f32 = 0,
     eat_timer: f32 = 0,
@@ -62,9 +65,9 @@ const Chick = struct {
         return self.hatch_t >= anim.egg_end;
     }
 
-    fn look(self: Chick) Look {
+    fn look(self: Chick, world: *const World) Look {
         return .{
-            .pos = b2.pose(self.body).pos,
+            .pos = world.at(self.body).pos,
             .heading = self.heading,
             .tint = self.tint,
             .walk_phase = self.walk_phase,
@@ -75,7 +78,7 @@ const Chick = struct {
 
 /// What drawing a chick needs; a dying chick keeps it after its body is gone.
 const Look = struct {
-    pos: b2.Vec2,
+    pos: Vec2,
     heading: f32,
     tint: u8,
     walk_phase: f32 = 0,
@@ -103,24 +106,25 @@ const Particle = struct {
 };
 
 const Seed = struct {
-    body: b2.BodyId = undefined,
+    body: physics.Handle = undefined,
     alive: bool = false,
 };
 
-/// What a Box2D body is, stored in its user data: kind in the high bits, slot
-/// index in the low ones. Walls have no tag.
+const World = physics.World(max_chicks + max_seeds);
+
+/// What a body is, stored in its tag: kind in the high bits, slot index in the
+/// low ones.
 const Tag = struct {
-    const Kind = enum(usize) { chick = 1, seed = 2 };
+    const Kind = enum(u32) { chick = 1, seed = 2 };
     const shift = 16;
 
-    fn make(kind: Kind, index: usize) *anyopaque {
-        return @ptrFromInt(@backingInt(kind) << shift | index);
+    fn make(kind: Kind, index: usize) u32 {
+        return @backingInt(kind) << shift | @as(u32, @intCast(index));
     }
 
-    fn of(body: b2.BodyId, kind: Kind) ?usize {
-        const raw = @intFromPtr(b2.userData(body) orelse return null);
-        if (raw >> shift != @backingInt(kind)) return null;
-        return raw & ((1 << shift) - 1);
+    fn of(tag: u32, kind: Kind) ?usize {
+        if (tag >> shift != @backingInt(kind)) return null;
+        return tag & ((1 << shift) - 1);
     }
 };
 
@@ -136,12 +140,11 @@ const egg_col = rl.grey(165);
 const shadow = rl.rgba(0, 0, 0, 60);
 
 pub const Game = struct {
-    world: b2.World,
+    world: World,
     view: engine.LowResView,
     step: engine.math.FixedStep = .{},
     /// Inner half extents of the pen, meters.
-    pen: b2.Vec2,
-    walls: [4]b2.BodyId = undefined,
+    pen: Vec2,
     chicks: [max_chicks]Chick = undefined,
     n_chicks: usize = 0,
     /// False after `kill`: the pen stays empty, also across resizes.
@@ -156,13 +159,13 @@ pub const Game = struct {
 
     pub fn init(self: *Game) void {
         const view: engine.LowResView = .init(rl.c.GetScreenWidth(), rl.c.GetScreenHeight(), .{});
+        const pen = view.groundHalfExtents();
         self.* = .{
-            .world = b2.World.init(b2.vec2(0, 0)),
+            .world = .init(pen),
             .view = view,
-            .pen = view.groundHalfExtents(),
+            .pen = pen,
             .rng = .init(0xc41c),
         };
-        self.buildWalls();
         self.setChickCount(.{ 0, 0.8 });
     }
 
@@ -174,42 +177,23 @@ pub const Game = struct {
         return lo + self.rand().float(f32) * (hi - lo);
     }
 
-    fn randomDir(self: *Game) b2.Vec2 {
+    fn randomDir(self: *Game) Vec2 {
         const a = self.range(0, std.math.tau);
-        return b2.vec2(@cos(a), @sin(a));
+        return vec2(@cos(a), @sin(a));
     }
 
-    fn buildWalls(self: *Game) void {
-        const w = self.world.id;
-        const p = self.pen;
-        const opts: b2.BodyOptions = .{ .kind = .static };
-        self.walls = .{
-            b2.addBox(w, b2.vec2(0, p.y + wall_t), b2.vec2(p.x + 2 * wall_t, wall_t), opts),
-            b2.addBox(w, b2.vec2(0, -p.y - wall_t), b2.vec2(p.x + 2 * wall_t, wall_t), opts),
-            b2.addBox(w, b2.vec2(p.x + wall_t, 0), b2.vec2(wall_t, p.y), opts),
-            b2.addBox(w, b2.vec2(-p.x - wall_t, 0), b2.vec2(wall_t, p.y), opts),
-        };
-    }
-
-    fn clampToPen(self: *const Game, p: b2.Vec2, margin: f32) b2.Vec2 {
-        return b2.vec2(
+    fn clampToPen(self: *const Game, p: Vec2, margin: f32) Vec2 {
+        return vec2(
             std.math.clamp(p.x, -self.pen.x + margin, self.pen.x - margin),
             std.math.clamp(p.y, -self.pen.y + margin, self.pen.y - margin),
         );
     }
 
-    /// Follows a window resize: new pen and walls, bodies pulled back inside,
-    /// chick count matched to the new area.
+    /// Follows a window resize: new pen (the world bounds pull bodies back
+    /// inside on the next step), chick count matched to the new area.
     fn resize(self: *Game) void {
         self.pen = self.view.groundHalfExtents();
-        for (self.walls) |wall| c.b2DestroyBody(wall);
-        self.buildWalls();
-        for (self.chicks[0..self.n_chicks]) |ch| {
-            b2.moveTo(ch.body, self.clampToPen(b2.pose(ch.body).pos, chick_r));
-        }
-        for (self.seeds) |s| {
-            if (s.alive) b2.moveTo(s.body, self.clampToPen(b2.pose(s.body).pos, seed_r));
-        }
+        self.world.bounds = self.pen;
         self.setChickCount(.{ 0, 0.3 });
     }
 
@@ -231,10 +215,10 @@ pub const Game = struct {
         const ch = self.chicks[self.n_chicks];
         // One still in its egg just vanishes.
         if (ch.hatched() and self.n_corpses < max_corpses) {
-            self.corpses[self.n_corpses] = .{ .look = ch.look(), .t = -self.range(0, 0.25) };
+            self.corpses[self.n_corpses] = .{ .look = ch.look(&self.world), .t = -self.range(0, 0.25) };
             self.n_corpses += 1;
         }
-        c.b2DestroyBody(ch.body);
+        self.world.remove(ch.body);
     }
 
     /// Removes every chick. Seeds stay, and clicks still drop more.
@@ -256,11 +240,11 @@ pub const Game = struct {
     fn addChick(self: *Game, delay: f32) void {
         const i = self.n_chicks;
         const m = chick_r * 2;
-        var pos = b2.vec2(0, 0);
+        var pos = vec2(0, 0);
         for (0..100) |_| {
-            pos = b2.vec2(self.range(-self.pen.x + m, self.pen.x - m), self.range(-self.pen.y + m, self.pen.y - m));
+            pos = vec2(self.range(-self.pen.x + m, self.pen.x - m), self.range(-self.pen.y + m, self.pen.y - m));
             const free = for (self.chicks[0..i]) |other| {
-                const q = b2.pose(other.body).pos;
+                const q = self.world.at(other.body).pos;
                 const dx = q.x - pos.x;
                 const dy = q.y - pos.y;
                 if (dx * dx + dy * dy < 0.8 * 0.8) break false;
@@ -268,12 +252,12 @@ pub const Game = struct {
             if (free) break;
         }
         self.chicks[i] = .{
-            .body = b2.addCircle(self.world.id, pos, chick_r, .{
+            .body = self.world.add(pos, chick_r, .{
                 .linear_damping = chick_damping,
                 .lock_rotation = true,
                 .restitution = 0.2,
                 .friction = 0.2,
-                .user_data = Tag.make(.chick, i),
+                .tag = Tag.make(.chick, i),
             }),
             .heading = self.range(0, std.math.tau),
             .wander_dir = self.randomDir(),
@@ -285,15 +269,15 @@ pub const Game = struct {
         self.n_chicks += 1;
     }
 
-    fn spawnSeed(self: *Game, pos: b2.Vec2) void {
+    fn spawnSeed(self: *Game, pos: Vec2) void {
         for (&self.seeds, 0..) |*s, i| {
             if (s.alive) continue;
             s.* = .{
-                .body = b2.addCircle(self.world.id, self.clampToPen(pos, seed_r * 2), seed_r, .{
+                .body = self.world.add(self.clampToPen(pos, seed_r * 2), seed_r, .{
                     .density = 0.3,
                     .linear_damping = 6,
                     .angular_damping = 4,
-                    .user_data = Tag.make(.seed, i),
+                    .tag = Tag.make(.seed, i),
                 }),
                 .alive = true,
             };
@@ -309,16 +293,16 @@ pub const Game = struct {
         for (0..8) |_| {
             const d = self.randomDir();
             const r = self.range(0.2, 1.4);
-            self.spawnSeed(b2.vec2(p.x + d.x * r, p.y + d.y * r));
+            self.spawnSeed(vec2(p.x + d.x * r, p.y + d.y * r));
         }
     }
 
-    fn nearestSeed(self: *const Game, p: b2.Vec2) ?b2.Vec2 {
-        var best: ?b2.Vec2 = null;
+    fn nearestSeed(self: *const Game, p: Vec2) ?Vec2 {
+        var best: ?Vec2 = null;
         var best_d: f32 = std.math.inf(f32);
         for (self.seeds) |s| {
             if (!s.alive) continue;
-            const q = b2.pose(s.body).pos;
+            const q = self.world.at(s.body).pos;
             const d = (q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y);
             if (d < best_d) {
                 best_d = d;
@@ -331,9 +315,10 @@ pub const Game = struct {
     /// Picks each chick's desired velocity and pushes it there with a force.
     fn steer(self: *Game, dt: f32) void {
         for (self.chicks[0..self.n_chicks]) |*ch| {
-            const p = b2.pose(ch.body).pos;
-            const v = c.b2Body_GetLinearVelocity(ch.body);
-            var desired = b2.vec2(0, 0);
+            const body = self.world.at(ch.body);
+            const p = body.pos;
+            const v = body.vel;
+            var desired = vec2(0, 0);
 
             if (!ch.hatched()) {
                 // Still in the egg: stay put.
@@ -343,11 +328,11 @@ pub const Game = struct {
                 const dx = target.x - p.x;
                 const dy = target.y - p.y;
                 const len = @max(1e-4, @sqrt(dx * dx + dy * dy));
-                const fwd = b2.vec2(dx / len, dy / len);
+                const fwd = vec2(dx / len, dy / len);
                 // Sideways wobble so the run isn't a laser-straight line; fades
                 // out near the seed so they don't orbit it.
                 const wob = @sin(self.time * 7 + ch.wobble_phase) * 0.35 * @min(1, len / 1.5);
-                desired = b2.vec2(
+                desired = vec2(
                     (fwd.x - fwd.y * wob) * chase_speed,
                     (fwd.y + fwd.x * wob) * chase_speed,
                 );
@@ -366,11 +351,11 @@ pub const Game = struct {
                 if (ch.pause_timer > 0) {
                     ch.pause_timer -= dt;
                 } else {
-                    desired = b2.vec2(ch.wander_dir.x * wander_speed, ch.wander_dir.y * wander_speed);
+                    desired = vec2(ch.wander_dir.x * wander_speed, ch.wander_dir.y * wander_speed);
                 }
             }
 
-            const mass = c.b2Body_GetMass(ch.body);
+            const mass = body.mass;
             var ax = (desired.x - v.x) * steer_k;
             var ay = (desired.y - v.y) * steer_k;
             const a_len = @sqrt(ax * ax + ay * ay);
@@ -378,7 +363,7 @@ pub const Game = struct {
                 ax *= max_accel / a_len;
                 ay *= max_accel / a_len;
             }
-            c.b2Body_ApplyForceToCenter(ch.body, b2.vec2(ax * mass, ay * mass), true);
+            self.world.applyForce(ch.body, .{ .x = ax * mass, .y = ay * mass });
 
             // Face where we're going (drawing only; the body never rotates).
             const speed = @sqrt(v.x * v.x + v.y * v.y);
@@ -394,11 +379,10 @@ pub const Game = struct {
 
     /// First chick to touch a seed eats it.
     fn eat(self: *Game) void {
-        const events = c.b2World_GetContactEvents(self.world.id);
         var dead: [max_seeds]bool = @splat(false);
-        for (events.beginEvents[0..@intCast(events.beginCount)]) |e| {
-            const a = c.b2Shape_GetBody(e.shapeIdA);
-            const b = c.b2Shape_GetBody(e.shapeIdB);
+        for (self.world.contacts()) |pair| {
+            const a = self.world.at(pair[0]).tag;
+            const b = self.world.at(pair[1]).tag;
             const ci = Tag.of(a, .chick) orelse Tag.of(b, .chick) orelse continue;
             const si = Tag.of(a, .seed) orelse Tag.of(b, .seed) orelse continue;
             if (!self.chicks[ci].hatched()) continue; // eggs don't eat
@@ -408,7 +392,7 @@ pub const Game = struct {
         }
         for (&self.seeds, dead) |*s, d| {
             if (!d) continue;
-            c.b2DestroyBody(s.body);
+            self.world.remove(s.body);
             s.alive = false;
         }
     }
@@ -434,7 +418,7 @@ pub const Game = struct {
         for (self.chicks[0..self.n_chicks]) |*ch| {
             const before = ch.hatch_t;
             ch.hatch_t += dt;
-            if (before < anim.egg_end and ch.hatch_t >= anim.egg_end) self.crackEgg(b2.pose(ch.body).pos);
+            if (before < anim.egg_end and ch.hatch_t >= anim.egg_end) self.crackEgg(self.world.at(ch.body).pos);
         }
 
         var i: usize = 0;
@@ -478,7 +462,7 @@ pub const Game = struct {
     }
 
     /// Two shell halves fly apart as the chick pops out.
-    fn crackEgg(self: *Game, pos: b2.Vec2) void {
+    fn crackEgg(self: *Game, pos: Vec2) void {
         const d = self.randomDir();
         for ([_]f32{ 1, -1 }) |side| {
             self.emit(.{
@@ -526,12 +510,12 @@ pub const Game = struct {
         if (scale <= 0) return;
         const p = look.pos;
         const h = look.heading + spin;
-        const f = b2.vec2(@cos(h), @sin(h)); // forward
-        const sd = b2.vec2(-f.y, f.x); // side
+        const f = vec2(@cos(h), @sin(h)); // forward
+        const sd = vec2(-f.y, f.x); // side
         const Rig = struct {
-            p: b2.Vec2,
-            f: b2.Vec2,
-            sd: b2.Vec2,
+            p: Vec2,
+            f: Vec2,
+            sd: Vec2,
             k: f32,
             lift: f32,
             yaw: f32,
@@ -540,7 +524,7 @@ pub const Game = struct {
                 const a = along * r.k;
                 const s = side * r.k;
                 box(
-                    to3(b2.vec2(r.p.x + r.f.x * a + r.sd.x * s, r.p.y + r.f.y * a + r.sd.y * s), height * r.k + r.lift),
+                    to3(vec2(r.p.x + r.f.x * a + r.sd.x * s, r.p.y + r.f.y * a + r.sd.y * s), height * r.k + r.lift),
                     l * r.k,
                     hh * r.k,
                     w * r.k,
@@ -576,7 +560,7 @@ pub const Game = struct {
     }
 
     /// An egg: two stacked boxes, so it reads rounder than one.
-    fn drawEgg(pos: b2.Vec2, scale: f32, wobble: f32) void {
+    fn drawEgg(pos: Vec2, scale: f32, wobble: f32) void {
         if (scale <= 0) return;
         engine.drawDisc3(to3(pos, 0.005), 0.18 * @min(scale, 1), shadow);
         box(to3(pos, 0.14 * scale), 0.3 * scale, 0.28 * scale, 0.3 * scale, wobble, egg_col);
@@ -590,20 +574,20 @@ pub const Game = struct {
         box(pt.pos, s, s, s, pt.yaw, pt.col);
     }
 
-    fn drawSeed(s: Seed) void {
-        const ps = b2.pose(s.body);
+    fn drawSeed(self: *const Game, s: Seed) void {
+        const ps = self.world.at(s.body);
         engine.drawDisc3(to3(ps.pos, 0.005), seed_r * 1.1, shadow);
         box(to3(ps.pos, seed_r), seed_r * 2, seed_r * 1.6, seed_r * 1.4, ps.angle, seed_col);
     }
 
     pub fn draw(self: *Game) void {
         self.view.begin(rl.blank);
-        for (self.seeds) |s| if (s.alive) drawSeed(s);
+        for (self.seeds) |s| if (s.alive) self.drawSeed(s);
         for (self.chicks[0..self.n_chicks]) |ch| {
             if (ch.hatched()) {
-                drawChick(ch.look(), anim.hatchScale(ch.hatch_t), 0, 0);
+                drawChick(ch.look(&self.world), anim.hatchScale(ch.hatch_t), 0, 0);
             } else {
-                drawEgg(b2.pose(ch.body).pos, anim.eggScale(ch.hatch_t), anim.eggWobble(ch.hatch_t));
+                drawEgg(self.world.at(ch.body).pos, anim.eggScale(ch.hatch_t), anim.eggWobble(ch.hatch_t));
             }
         }
         for (self.corpses[0..self.n_corpses]) |cp| {

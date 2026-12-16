@@ -10,7 +10,7 @@ Add or update a component:
 pnpm dlx shadcn@latest add bieniucieniu/solid-kit/<item>
 ```
 
-The page background is a small Zig + raylib + Box2D game (`game/`, from [demo](https://github.com/bieniucieniu/demo)): chicks run for a seed wherever you click. It is built to wasm with emscripten into `game/zig-out/` and imported by `src/lib/chicks.ts`, so Vite bundles it with content-hashed file names. A Vite plugin (`plugins/zig-build.ts`) runs `zig build` before `vp build`, and `zig build --watch` during `vp dev` (reloading the page after each rebuild, compile errors in the browser overlay). `pnpm run build:game` builds it on its own. `cd game && zig build test` runs its tests.
+The page background is a small Zig + raylib game (`game/`, from [demo](https://github.com/bieniucieniu/demo)): chicks run for a seed wherever you click. It is built to wasm with emscripten into `game/zig-out/` and imported by `src/lib/chicks.ts`, so Vite bundles it with content-hashed file names. A Vite plugin (`plugins/zig-build.ts`) runs `zig build` before `vp build`, and `zig build --watch` during `vp dev` (reloading the page after each rebuild, compile errors in the browser overlay). `pnpm run build:game` builds it on its own. `cd game && zig build test` runs its tests.
 
 ## Development
 

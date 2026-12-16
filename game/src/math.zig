@@ -1,4 +1,4 @@
-//! Pure helpers with no raylib or Box2D dependency, so `zig build test` can run
+//! Pure helpers with no raylib dependency, so `zig build test` can run
 //! them natively.
 
 const std = @import("std");

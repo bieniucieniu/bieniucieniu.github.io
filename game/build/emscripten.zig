@@ -1,6 +1,6 @@
 //! Emscripten support: sysroot discovery and the final `emcc` link step.
 //!
-//! Zig compiles everything (game + raylib + box2d) to wasm32-emscripten static
+//! Zig compiles everything (game + raylib) to wasm32-emscripten static
 //! libraries; emcc only does the last link, supplying the GLFW/WebGL glue that
 //! raylib's PLATFORM_WEB expects. The output is an ES module whose default export
 //! is the module factory, its .wasm, and TypeScript declarations. The site
