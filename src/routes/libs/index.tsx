@@ -12,25 +12,25 @@ type Lib = {
 	Demo: Component;
 };
 
-const repo = "https://github.com/bieniucieniu/solid-kit";
+const repo = "https://github.com/bieniucieniu/solidx";
 
 const libs: Lib[] = [
 	{
 		slug: "tiptap",
-		title: "@solid-kit/tiptap",
+		title: "@solidx/kit/tiptap",
 		description: "Tiptap editor bindings that follow the @tiptap/react API.",
 		Demo: TiptapDemo,
 	},
 	{
 		slug: "xyflow",
-		title: "@solid-kit/xyflow",
+		title: "@solidx/kit/xyflow",
 		description:
 			"Node-based graph editor on @xyflow/system, with the graph held in a Solid store.",
 		Demo: XyflowDemo,
 	},
 	{
 		slug: "motion",
-		title: "@solid-kit/motion",
+		title: "@solidx/kit/motion",
 		description:
 			"Solid lifecycle around the vanilla motion API, with props that match Motion for React.",
 		Demo: MotionDemo,
@@ -52,7 +52,7 @@ export default function LibsPage() {
 		<Page>
 			<Section title="Libs">
 				<p class="text-sm leading-relaxed text-muted-foreground">
-					Live demos from <TextLink href={repo}>solid-kit</TextLink>, my SolidJS
+					Live demos from <TextLink href={repo}>solidx</TextLink>, my SolidJS
 					ports of React libraries. Work in progress. The UI on this site comes
 					from its shadcn registry.
 				</p>
@@ -64,7 +64,7 @@ export default function LibsPage() {
 							<h3 class="font-bold">
 								<TextLink
 									variant="quiet"
-									href={`${repo}/tree/main/packages/${lib.slug}`}
+									href={`${repo}/tree/main/packages/1.9/src/components/${lib.slug}`}
 								>
 									{lib.title}
 								</TextLink>

@@ -28,20 +28,20 @@ const gh = (repo: string) => `https://github.com/bieniucieniu/${repo}`;
 
 export const projects: Project[] = [
 	{
-		title: "solid-kit",
+		title: "solidx",
 		description:
-			"SolidJS ports of Tiptap, xyflow and Motion, plus shadcn-style UI and Material 3 registries. This site uses its components.",
+			"SolidJS ports of Tiptap, xyflow, Motion and Excalidraw (alpha), plus shadcn-style UI and Material 3 registries. This site uses its components.",
 		tags: ["SolidJS", "TypeScript", "Tailwind CSS", "shadcn registry"],
 		status: "wip",
-		link: "https://solid-kit.kurwidolek.com/",
-		repo: gh("solid-kit"),
+		link: "https://solidx.kurwidolek.com/",
+		repo: gh("solidx"),
 		featured: true,
 	},
 	{
 		title: "cookbook",
 		description:
-			"Recipe app. Kotlin/Native Ktor API on Postgres, Solid web app with TanStack Router and Query, WorkOS login. UI built on solid-kit.",
-		tags: ["Kotlin", "Ktor", "SolidJS", "TanStack", "Postgres"],
+			"A test of what AI agents can build under my direction: a recipe app with a Kotlin API on Postgres, a Solid web app and a Compose Multiplatform mobile app.",
+		tags: ["Kotlin", "Micronaut", "SolidJS", "Compose", "Postgres"],
 		status: "wip",
 		link: "https://cookbook.kurwidolek.com/",
 		repo: gh("cookbook"),
@@ -50,7 +50,7 @@ export const projects: Project[] = [
 	{
 		title: "infra",
 		description:
-			"Flux GitOps repo for my Raspberry Pi k3s cluster. It runs cookbook, solid-kit and breakout.",
+			"Flux GitOps repo for my Raspberry Pi k3s cluster. It runs cookbook, solidx, breakout and my CV generator.",
 		tags: ["Kubernetes", "k3s", "FluxCD", "Traefik"],
 		status: "live",
 		repo: gh("infra"),
@@ -59,7 +59,7 @@ export const projects: Project[] = [
 	{
 		title: "zula",
 		description:
-			"Starter kit for small-company apps: sign-in, a public company profile, and web and mobile shells on one API.",
+			"A test of what AI agents can build under my direction: a starter kit for small-company apps, with sign-in, a company profile, and web and mobile shells on one API.",
 		tags: ["Kotlin", "Ktor", "React", "Expo"],
 		status: "wip",
 		repo: gh("zula"),
@@ -97,9 +97,12 @@ export const experiences: Experience[] = [
 		company: "Correct K. Błaszczyk i Wspólnicy",
 		period: "04.2024 – present",
 		highlights: [
-			"Internal web and mobile apps in React, React Native and Jetpack Compose.",
-			"Infrastructure on Kubernetes and Docker, with GitOps CI/CD (GitLab CI/CD, FluxCD).",
-			"Java and Kotlin services: React frontends on their APIs, Docker builds and CI/CD pipelines for them, and some backend code.",
+			"Integration platform (in development): I own the project setup, connect its parts and actively develop it. Java Spring Boot API with Apache Camel and Kafka, React and TanStack web UI, Keycloak for auth.",
+			"Supplier data tool (EUDR): joined in late 2025 and mainly cleaned up the frontend codebase, around TanStack Form, Query and Table.",
+			"Internal apps over data warehouse structures: Kotlin and Spring Boot backend, React and shadcn/ui frontend.",
+			"Data-collection mobile app: first in React Native, then rewritten in Jetpack Compose for low-spec field devices.",
+			"Unit and end-to-end tests with Vitest, JUnit and Playwright, run in GitLab CI/CD.",
+			"Built the GitOps workflow (GitLab CI/CD, Kubernetes, FluxCD) from scratch. I own CI/CD and run the clusters.",
 		],
 	},
 	{
@@ -128,7 +131,20 @@ export const skills: SkillGroup[] = [
 	},
 	{
 		name: "Backend",
-		skills: ["Kotlin", "Java", "Ktor", "Go", "Postgres"],
+		skills: [
+			"Java",
+			"Kotlin",
+			"Spring Boot",
+			"Ktor",
+			"Go",
+			"Kafka",
+			"Keycloak",
+			"Postgres",
+		],
+	},
+	{
+		name: "Testing",
+		skills: ["Vitest", "JUnit", "Playwright"],
 	},
 	{
 		name: "Infra",

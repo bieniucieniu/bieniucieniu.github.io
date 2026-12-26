@@ -13,7 +13,7 @@ export default function XyflowDemo() {
 				type: "input",
 				position: { x: 0, y: 70 },
 				sourcePosition: Position.Right,
-				data: { label: "solid-kit registry" },
+				data: { label: "solidx registry" },
 			},
 			{
 				id: "cli",

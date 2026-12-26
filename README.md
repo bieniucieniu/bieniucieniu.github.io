@@ -2,12 +2,12 @@
 
 Personal portfolio site for [Mikołaj Bień](https://github.com/bieniucieniu).
 
-Built with SolidJS, Vite+, Tailwind CSS and `@solidjs/router`. UI components, Tiptap, xyflow and Motion bindings come from the [solid-kit](https://github.com/bieniucieniu/solid-kit) shadcn registry (copied into `src/`, radius set to 0).
+Built with SolidJS, Vite+, Tailwind CSS and `@solidjs/router`. UI components, Tiptap, xyflow and Motion bindings come from the [solidx](https://github.com/bieniucieniu/solidx) shadcn registry (copied into `src/`, radius set to 0).
 
 Add or update a component:
 
 ```bash
-pnpm dlx shadcn@latest add bieniucieniu/solid-kit/<item>
+pnpm dlx shadcn@latest add bieniucieniu/solidx/<item>
 ```
 
 The page background is a small Zig + raylib game (`game/`, from [demo](https://github.com/bieniucieniu/demo)): chicks run for a seed wherever you click. It is built to wasm with emscripten into `game/zig-out/` and imported by `src/lib/chicks.ts`, so Vite bundles it with content-hashed file names. A Vite plugin (`plugins/zig-build.ts`) runs `zig build` before `vp build`, and `zig build --watch` during `vp dev` (reloading the page after each rebuild, compile errors in the browser overlay). `pnpm run build:game` builds it on its own. `cd game && zig build test` runs its tests.
