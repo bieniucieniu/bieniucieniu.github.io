@@ -37,7 +37,9 @@ jobs:
 
       - name: Install devenv.sh
         shell: bash
-        run: nix profile add nixpkgs#devenv
+        # Pinned: the newest nixpkgs had no prebuilt devenv, and building it
+        # from source failed (2026-12-26).
+        run: nix profile add github:NixOS/nixpkgs/df7c2861587f90ff55e2a79bb568eaa5abeb73d7#devenv
 
       # Fetched packages (raylib), Zig's build cache and emscripten's
       # compiled system libraries.
