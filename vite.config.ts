@@ -33,6 +33,8 @@ export default defineConfig({
 		rules: {
 			"@typescript-eslint/ban-types": "off",
 			"no-cond-assign": "off",
+			// `void store.x` is how the xyflow components track a value.
+			"typescript/no-meaningless-void-operator": "off",
 		},
 	},
 	plugins: [
