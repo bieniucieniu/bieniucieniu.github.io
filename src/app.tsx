@@ -16,6 +16,8 @@ export default function App() {
 		<>
 			<canvas
 				ref={(it) => game.load(it)}
+				aria-hidden="true"
+				tabindex={-1}
 				class="fixed inset-0 w-full h-full -z-1 pointer-events-none"
 				style={{
 					"image-rendering": "pixelated",

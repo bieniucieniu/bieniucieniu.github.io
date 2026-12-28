@@ -24,16 +24,21 @@ export interface Chicks {
 export function createChicks(): Chicks {
 	const [chicks, setChicks] = createSignal<MainModule>();
 
-	/** Whether the chicks are on. Remembered per browser in localStorage. */
+	/**
+	 * Whether the chicks are on. Remembered per browser in localStorage; until
+	 * then on, or off for visitors who prefer reduced motion.
+	 */
 	const storageKey = "chicks";
 	const [chicksOn, setOn] = createSignal(readOn());
 
 	function readOn() {
 		try {
-			return localStorage.getItem(storageKey) !== "off";
+			const stored = localStorage.getItem(storageKey);
+			if (stored) return stored !== "off";
 		} catch {
-			return true; // storage blocked: default to on, just not remembered
+			// Storage blocked: use the default, just not remembered.
 		}
+		return !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 	}
 
 	const startedCanvas = new WeakSet();
@@ -42,12 +47,22 @@ export function createChicks(): Chicks {
 		if (startedCanvas.has(canvas)) return;
 		startedCanvas.add(canvas);
 
+		try {
+			await start(canvas);
+		} catch (error) {
+			// Most likely no WebGL. The page works without the background.
+			console.warn("chicks background disabled:", error);
+			canvas.remove();
+		}
+	}
+
+	async function start(canvas: HTMLCanvasElement) {
 		if (!canvas.id) canvas.id = `chicks-${crypto.randomUUID()}`;
 
 		const { default: createChicks } =
 			await import("../../game/zig-out/chicks.mjs");
 		const game = await createChicks({ canvas, print: () => {} });
-		// Off from an earlier visit: remove the flock before its first frame. They
+		// Off (see readOn): remove the flock before its first frame. They
 		// are all still eggs, which vanish without a death animation.
 		if (!chicksOn()) game._chicks_kill();
 		setChicks(game);
