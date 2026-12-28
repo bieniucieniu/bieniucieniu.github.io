@@ -1,5 +1,6 @@
 /* xyflow colours from the theme tokens (loaded after the library CSS). */
 .xy-flow {
+	--xy-node-border-radius: 0;
 	--xy-node-color: var(--card-foreground);
 	--xy-node-border: 1px solid var(--border);
 	--xy-node-background-color: var(--card);

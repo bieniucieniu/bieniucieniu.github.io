@@ -1,3 +1,6 @@
+/* ui-sdk adds its base CSS to this layer. Declared first so Tailwind wins. */
+@layer ui-sdk;
+
 @import "tailwindcss";
 /* The Zig game sources and build output hold no class names. */
 @source not "../game";

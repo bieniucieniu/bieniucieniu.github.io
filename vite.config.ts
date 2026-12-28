@@ -1,8 +1,7 @@
+import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
-import devtools from "solid-devtools/vite";
 import { defineConfig } from "vite-plus";
-import solidPlugin from "vite-plugin-solid";
 import { spaPages } from "./plugins/spa-pages";
 import { zigBuild } from "./plugins/zig-build";
 
@@ -36,17 +35,20 @@ export default defineConfig({
 		},
 	},
 	plugins: [
-		devtools(),
-		solidPlugin(),
+		solid(),
 		tailwindcss(),
 		zigBuild({ cwd: "game" }),
-		// Keep in sync with the <Route>s in src/app.tsx.
+		// Keep in sync with the routes in src/app.tsx.
 		spaPages({ routes: ["/experience", "/projects", "/libs"] }),
 	],
 	resolve: {
 		alias: {
 			"@": path.resolve(__dirname, "./src"),
 		},
+	},
+	// One copy of @ui-sdk/core for the app and @ui-sdk/solid.
+	optimizeDeps: {
+		exclude: ["@ui-sdk/core"],
 	},
 	server: {
 		port: 3000,

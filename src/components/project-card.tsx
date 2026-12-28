@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-solid";
+import { ExternalLink } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import {

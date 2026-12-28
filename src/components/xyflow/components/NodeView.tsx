@@ -1,18 +1,17 @@
 import { XYDrag, nodeHasDimensions, type XYDragInstance } from "@xyflow/system";
+import { type JSX } from "@solidjs/web";
 import {
-	type JSX,
 	Show,
 	createEffect,
 	createMemo,
 	createSignal,
-	on,
-	onCleanup,
-	onMount,
+	onSettled,
+	untrack,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { dynamic } from "@solidjs/web";
 import { NodeIdContext, useFlow } from "../context";
 import { cx } from "@/lib/utils/xyflow/cx";
-import type { FlowNode } from "@/lib/xyflow/types";
+import type { FlowNode } from "../../../lib/xyflow/types";
 import { builtinNodeTypes } from "./Nodes";
 
 export function NodeView(props: {
@@ -32,24 +31,23 @@ export function NodeView(props: {
 		props.node.selectable === true ||
 		(props.node.selectable === undefined && flow.elementsSelectable);
 
-	onMount(() => {
+	onSettled(() => {
 		drag = XYDrag({
 			getStoreItems: () => flow.getStoreItems(),
 			onNodeMouseDown: (id) => flow.handleNodeClick(id),
 		});
 		setMounted(true);
-		onCleanup(() => {
-			const node = element();
+		return () => {
+			const node = untrack(element);
 			if (node) props.resizeObserver.unobserve(node);
 			drag?.destroy();
-		});
+		};
 	});
 
-	createEffect(() => {
-		const node = element();
+	createEffect(element, (node) => {
 		if (!node) return;
 		props.resizeObserver.observe(node);
-		onCleanup(() => props.resizeObserver.unobserve(node));
+		return () => props.resizeObserver.unobserve(node);
 	});
 
 	// `setNodes` with a new object for an id on screen drops `measured`, and the reused
@@ -59,34 +57,44 @@ export function NodeView(props: {
 			props.node.measured?.width !== undefined &&
 			props.node.measured?.height !== undefined,
 	);
-	createEffect(
-		on(measured, (isMeasured, wasMeasured) => {
-			const node = element();
-			if (isMeasured || !wasMeasured || !node) return;
-			props.resizeObserver.unobserve(node);
-			props.resizeObserver.observe(node);
-		}),
-	);
+	createEffect(measured, (isMeasured, wasMeasured) => {
+		const node = untrack(element);
+		if (isMeasured || !wasMeasured || !node) return;
+		props.resizeObserver.unobserve(node);
+		props.resizeObserver.observe(node);
+	});
 
-	createEffect(() => {
-		const node = element();
-		if (!mounted() || !node || !drag || props.node.hidden || !draggable())
-			return;
-		drag.update({
-			domNode: node,
+	createEffect(
+		() => ({
+			node: element(),
+			active: mounted() && !props.node.hidden && draggable(),
 			nodeId: props.node.id,
-			noDragClassName: "nodrag",
 			handleSelector: props.node.dragHandle,
 			isSelectable: selectable(),
-			nodeClickDistance: 0,
-		});
-		// Runs before the next update and when dragging is turned off or the node is hidden,
-		// so a node that is no longer draggable has no drag listeners left.
-		onCleanup(() => drag?.destroy());
-	});
+		}),
+		({ node, active, nodeId, handleSelector, isSelectable }) => {
+			if (!active || !node || !drag) return;
+			drag.update({
+				domNode: node,
+				nodeId,
+				noDragClassName: "nodrag",
+				handleSelector,
+				isSelectable,
+			});
+			// Runs before the next update and when dragging is turned off or the node is hidden,
+			// so a node that is no longer draggable has no drag listeners left.
+			return () => drag?.destroy();
+		},
+	);
 
 	const position = () =>
 		props.node.internals?.positionAbsolute ?? props.node.position;
+	const NodeComponent = dynamic(
+		() =>
+			flow.nodeTypes[nodeType()] ??
+			builtinNodeTypes[nodeType() as keyof typeof builtinNodeTypes] ??
+			builtinNodeTypes.default,
+	);
 
 	return (
 		<Show when={!props.node.hidden}>
@@ -118,16 +126,10 @@ export function NodeView(props: {
 					if (selectable()) flow.handleNodeClick(props.node.id);
 				}}
 			>
-				<NodeIdContext.Provider value={props.node.id}>
-					<Dynamic
-						component={
-							flow.nodeTypes[nodeType()] ??
-							builtinNodeTypes[nodeType() as keyof typeof builtinNodeTypes] ??
-							builtinNodeTypes.default
-						}
-						node={props.node}
-					/>
-				</NodeIdContext.Provider>
+				{/* A node keeps its id for its lifetime: the provider reads it once. */}
+				<NodeIdContext value={untrack(() => props.node.id)}>
+					<NodeComponent node={props.node} />
+				</NodeIdContext>
 			</div>
 		</Show>
 	);

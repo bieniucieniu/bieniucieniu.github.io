@@ -38,12 +38,11 @@ import {
 import {
 	type Accessor,
 	createEffect,
-	on,
-	onCleanup,
-	onMount,
+	createStore,
+	onSettled,
+	reconcile,
 	untrack,
 } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
 import {
 	applyEdgeChanges,
 	applyNodeChanges,
@@ -103,7 +102,7 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 
 	const viewport = initial.defaultViewport ?? { x: 0, y: 0, zoom: 1 };
 
-	const [state, setState] = createStore({
+	const current = {
 		nodes: seededNodes.map(publishNode),
 		edges: seededEdges,
 		transform: [viewport.x, viewport.y, viewport.zoom] as Transform,
@@ -140,7 +139,24 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		multiSelectionActive: false,
 		paneDragging: false,
 		nodesSelectionActive: false,
-	});
+	};
+	type FlowState = typeof current;
+
+	// `state` is what JSX and memos read. `current` is a plain mirror that the imperative code
+	// below reads: Solid 2 stages store writes until the next microtask, and xyflow's system
+	// callbacks read a value right after writing it.
+	const [state, setState] = createStore<FlowState>({ ...current });
+
+	function set(patch: Partial<FlowState>) {
+		Object.assign(current, patch);
+		setState((draft) => {
+			for (const key of Object.keys(patch) as (keyof FlowState)[]) {
+				if (key === "nodes" || key === "edges")
+					reconcile(patch[key], "id")(draft[key]);
+				else (draft as Record<string, unknown>)[key] = patch[key];
+			}
+		});
+	}
 
 	rebuildIndexes();
 
@@ -179,12 +195,8 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 	function rebuildIndexes() {
 		nodeIndex.clear();
 		edgeIndex.clear();
-		untrack(() => state.nodes).forEach((node, index) =>
-			nodeIndex.set(node.id, index),
-		);
-		untrack(() => state.edges).forEach((edge, index) =>
-			edgeIndex.set(edge.id, index),
-		);
+		current.nodes.forEach((node, index) => nodeIndex.set(node.id, index));
+		current.edges.forEach((edge, index) => edgeIndex.set(edge.id, index));
 	}
 
 	function setNodes(nodes: FlowNode[]) {
@@ -193,46 +205,36 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 			nodeLookup,
 			parentLookup,
 			{
-				nodeOrigin: untrack(() => state.nodeOrigin),
-				nodeExtent: untrack(() => state.nodeExtent),
+				nodeOrigin: current.nodeOrigin,
+				nodeExtent: current.nodeExtent,
 				elevateNodesOnSelect: true,
 				checkEquality: true,
 				zIndexMode,
 			},
 		);
-		setState("nodes", reconcile(nodes.map(publishNode), { key: "id" }));
-		setState("nodesInitialized", nodesInitialized);
+		set({ nodes: nodes.map(publishNode) });
+		set({ nodesInitialized: nodesInitialized });
 		rebuildIndexes();
-		if (untrack(() => state.fitViewQueued) && nodesInitialized) {
+		if (current.fitViewQueued && nodesInitialized) {
 			void resolveFitView();
 		}
 	}
 
 	function setEdges(edges: FlowEdge[]) {
 		updateConnectionLookup(connectionLookup, edgeLookup, edges);
-		setState("edges", reconcile(edges, { key: "id" }));
+		set({ edges: edges });
 		rebuildIndexes();
 	}
 
 	function triggerNodeChanges(changes: NodeChange<FlowNode>[]) {
 		if (!changes.length) return;
-		setNodes(
-			applyNodeChanges(
-				changes,
-				untrack(() => state.nodes),
-			),
-		);
+		setNodes(applyNodeChanges(changes, current.nodes));
 		currentOptions.onNodesChange?.(changes);
 	}
 
 	function triggerEdgeChanges(changes: EdgeChange<FlowEdge>[]) {
 		if (!changes.length) return;
-		setEdges(
-			applyEdgeChanges(
-				changes,
-				untrack(() => state.edges),
-			),
-		);
+		setEdges(applyEdgeChanges(changes, current.edges));
 		currentOptions.onEdgesChange?.(changes);
 	}
 
@@ -257,28 +259,27 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		return panBySystem({
 			delta,
 			panZoom,
-			transform: untrack(() => state.transform),
+			transform: current.transform,
 			translateExtent: infiniteExtent,
-			width: untrack(() => state.width),
-			height: untrack(() => state.height),
+			width: current.width,
+			height: current.height,
 		});
 	}
 
 	async function resolveFitView() {
-		if (!panZoom || !untrack(() => state.width) || !untrack(() => state.height))
-			return false;
+		if (!panZoom || !current.width || !current.height) return false;
 		const fitted = await fitViewport(
 			{
 				nodes: nodeLookup,
-				width: untrack(() => state.width),
-				height: untrack(() => state.height),
+				width: current.width,
+				height: current.height,
 				panZoom,
-				minZoom: untrack(() => state.minZoom),
-				maxZoom: untrack(() => state.maxZoom),
+				minZoom: current.minZoom,
+				maxZoom: current.maxZoom,
 			},
-			untrack(() => state.fitViewOptions),
+			current.fitViewOptions,
 		);
-		setState("fitViewQueued", false);
+		set({ fitViewQueued: false });
 		return fitted;
 	}
 
@@ -288,18 +289,18 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 			nodeLookup,
 			parentLookup,
 			domNode ?? null,
-			untrack(() => state.nodeOrigin),
-			untrack(() => state.nodeExtent),
+			current.nodeOrigin,
+			current.nodeExtent,
 			zIndexMode,
 		);
 		if (!updatedInternals) return;
 		updateAbsolutePositions(nodeLookup, parentLookup, {
-			nodeOrigin: untrack(() => state.nodeOrigin),
-			nodeExtent: untrack(() => state.nodeExtent),
+			nodeOrigin: current.nodeOrigin,
+			nodeExtent: current.nodeExtent,
 			zIndexMode,
 		});
 		if (changes.length) triggerNodeChanges(changes);
-		else setNodes(untrack(() => state.nodes));
+		else setNodes(current.nodes);
 	}
 
 	function resetSelectedElements() {
@@ -310,7 +311,7 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 	}
 
 	function addSelectedNodes(ids: string[]) {
-		if (untrack(() => state.multiSelectionActive)) {
+		if (current.multiSelectionActive) {
 			triggerNodeChanges(
 				ids.map((id) => ({ id, type: "select" as const, selected: true })),
 			);
@@ -325,7 +326,7 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 	}
 
 	function addSelectedEdges(ids: string[]) {
-		if (untrack(() => state.multiSelectionActive)) {
+		if (current.multiSelectionActive) {
 			triggerEdgeChanges(
 				ids.map((id) => ({ id, type: "select" as const, selected: true })),
 			);
@@ -343,8 +344,8 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		nodes?: Array<{ id: string; selected?: boolean }>;
 		edges?: Array<{ id: string; selected?: boolean }>;
 	}) {
-		const nodes = params?.nodes ?? untrack(() => state.nodes);
-		const edges = params?.edges ?? untrack(() => state.edges);
+		const nodes = params?.nodes ?? current.nodes;
+		const edges = params?.edges ?? current.edges;
 		triggerNodeChanges(
 			nodes
 				.filter((node) => node.selected)
@@ -368,17 +369,17 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 	function handleNodeClick(id: string) {
 		const node = nodeLookup.get(id);
 		if (!node) return;
-		setState("nodesSelectionActive", false);
+		set({ nodesSelectionActive: false });
 		if (!node.selected) addSelectedNodes([id]);
-		else if (untrack(() => state.multiSelectionActive))
+		else if (current.multiSelectionActive)
 			unselectNodesAndEdges({ nodes: [node], edges: [] });
 	}
 
 	function connect(connection: Connection) {
-		const edges = untrack(() => state.edges);
+		const edges = current.edges;
 		setEdges(addEdgeSystem(connection, edges, { onError }));
 		currentOptions.onConnect?.(connection);
-		setState("connectionClickStartHandle", null);
+		set({ connectionClickStartHandle: null });
 	}
 
 	function updateInteraction() {
@@ -389,25 +390,23 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 			panOnScrollMode: PanOnScrollMode.Free,
 			panOnScrollSpeed: 0.5,
 			zoomOnDoubleClick: true,
-			panOnDrag: !untrack(() => state.selectionKeyPressed),
+			panOnDrag: !current.selectionKeyPressed,
 			panActivationKeyPressed: false,
 			zoomActivationKeyPressed: false,
 			preventScrolling: true,
 			noPanClassName: "nopan",
 			noWheelClassName: "nowheel",
-			userSelectionActive: untrack(() => state.userSelectionActive),
+			userSelectionActive: current.userSelectionActive,
 			lib: "xy",
 			onTransformChange: (transform) => {
-				setState("transform", [transform[0], transform[1], transform[2]]);
-				setState("viewport", {
-					x: transform[0],
-					y: transform[1],
-					zoom: transform[2],
+				set({ transform: [transform[0], transform[1], transform[2]] });
+				set({
+					viewport: { x: transform[0], y: transform[1], zoom: transform[2] },
 				});
 			},
-			connectionInProgress: untrack(() => state.connection.inProgress),
-			selectionOnDrag: untrack(() => state.selectionOnDrag),
-			paneClickDistance: 0,
+			connectionInProgress: current.connection.inProgress,
+			// Pan starts on any pointer move; drag-to-select is handled by Pane, not by XYPanZoom.
+			paneDragThreshold: 0,
 		});
 	}
 
@@ -429,11 +428,8 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		const resizeObserver = new ResizeObserver((entries) => {
 			const rect = entries[0]?.contentRect;
 			if (!rect) return;
-			setState({ width: rect.width, height: rect.height });
-			if (
-				untrack(() => state.fitViewQueued) &&
-				untrack(() => state.nodesInitialized)
-			) {
+			set({ width: rect.width, height: rect.height });
+			if (current.fitViewQueued && current.nodesInitialized) {
 				void resolveFitView();
 			}
 		});
@@ -441,21 +437,17 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 
 		panZoom = XYPanZoom({
 			domNode: renderer,
-			minZoom: untrack(() => state.minZoom),
-			maxZoom: untrack(() => state.maxZoom),
+			minZoom: current.minZoom,
+			maxZoom: current.maxZoom,
 			translateExtent: infiniteExtent,
-			viewport: untrack(() => state.viewport),
-			onDraggingChange: (paneDragging) =>
-				setState("paneDragging", paneDragging),
+			viewport: current.viewport,
+			onDraggingChange: (paneDragging) => set({ paneDragging: paneDragging }),
 		});
 
 		const next = panZoom.getViewport();
-		setState("transform", [next.x, next.y, next.zoom]);
-		setState("viewport", next);
-		panZoom.setScaleExtent([
-			untrack(() => state.minZoom),
-			untrack(() => state.maxZoom),
-		]);
+		set({ transform: [next.x, next.y, next.zoom] });
+		set({ viewport: next });
+		panZoom.setScaleExtent([current.minZoom, current.maxZoom]);
 		updateInteraction();
 		measureNodes();
 
@@ -477,89 +469,83 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 	let seenEdges = initial.edges;
 
 	createEffect(
-		on(
-			options,
-			(opts) => {
-				currentOptions = opts;
-				setState({
-					minZoom: opts.minZoom ?? 0.5,
-					maxZoom: opts.maxZoom ?? 2,
-					nodesDraggable: opts.nodesDraggable ?? true,
-					nodesConnectable: opts.nodesConnectable ?? true,
-					elementsSelectable: opts.elementsSelectable ?? true,
-					snapToGrid: opts.snapToGrid ?? false,
-					snapGrid: opts.snapGrid ?? [15, 15],
-					selectionOnDrag: opts.selectionOnDrag ?? false,
-					connectionLineType:
-						opts.connectionLineType ?? ConnectionLineType.Bezier,
-					nodeTypes: opts.nodeTypes ?? {},
-					edgeTypes: opts.edgeTypes ?? {},
-					nodeOrigin: opts.nodeOrigin ?? nodeOriginDefault,
-					nodeExtent: opts.nodeExtent ?? infiniteExtent,
-				});
-				panZoom?.setScaleExtent([opts.minZoom ?? 0.5, opts.maxZoom ?? 2]);
-				if (opts.nodes && opts.nodes !== seenNodes) {
-					seenNodes = opts.nodes;
-					setNodes(cloneNodes(opts.nodes));
-				}
-				if (opts.edges && opts.edges !== seenEdges) {
-					seenEdges = opts.edges;
-					setEdges(cloneEdges(opts.edges));
-				}
-			},
-			{ defer: true },
-		),
+		options,
+		(opts) => {
+			currentOptions = opts;
+			set({
+				minZoom: opts.minZoom ?? 0.5,
+				maxZoom: opts.maxZoom ?? 2,
+				nodesDraggable: opts.nodesDraggable ?? true,
+				nodesConnectable: opts.nodesConnectable ?? true,
+				elementsSelectable: opts.elementsSelectable ?? true,
+				snapToGrid: opts.snapToGrid ?? false,
+				snapGrid: opts.snapGrid ?? [15, 15],
+				selectionOnDrag: opts.selectionOnDrag ?? false,
+				connectionLineType:
+					opts.connectionLineType ?? ConnectionLineType.Bezier,
+				nodeTypes: opts.nodeTypes ?? {},
+				edgeTypes: opts.edgeTypes ?? {},
+				nodeOrigin: opts.nodeOrigin ?? nodeOriginDefault,
+				nodeExtent: opts.nodeExtent ?? infiniteExtent,
+			});
+			panZoom?.setScaleExtent([opts.minZoom ?? 0.5, opts.maxZoom ?? 2]);
+			if (opts.nodes && opts.nodes !== seenNodes) {
+				seenNodes = opts.nodes;
+				setNodes(cloneNodes(opts.nodes));
+			}
+			if (opts.edges && opts.edges !== seenEdges) {
+				seenEdges = opts.edges;
+				setEdges(cloneEdges(opts.edges));
+			}
+		},
+		{ defer: true },
 	);
 
-	onMount(() => {
+	onSettled(() => {
 		const down = (event: KeyboardEvent) => {
-			if (event.key === "Shift") setState("selectionKeyPressed", true);
+			if (event.key === "Shift") set({ selectionKeyPressed: true });
 			if (
 				event.key === "Shift" ||
 				event.key === "Meta" ||
 				event.key === "Control"
 			) {
-				setState("multiSelectionActive", true);
+				set({ multiSelectionActive: true });
 			}
 			if (
 				(event.key === "Backspace" || event.key === "Delete") &&
 				!isTyping(event)
 			) {
-				const nodes = untrack(() => state.nodes).filter(
-					(node) => node.selected,
-				);
-				const edges = untrack(() => state.edges).filter(
-					(edge) => edge.selected,
-				);
+				const nodes = current.nodes.filter((node) => node.selected);
+				const edges = current.edges.filter((edge) => edge.selected);
 				if (nodes.length || edges.length) void deleteElements({ nodes, edges });
 			}
 		};
 		const up = (event: KeyboardEvent) => {
-			if (event.key === "Shift") setState("selectionKeyPressed", false);
+			if (event.key === "Shift") set({ selectionKeyPressed: false });
 			if (
 				event.key === "Shift" ||
 				event.key === "Meta" ||
 				event.key === "Control"
 			) {
 				const still = event.shiftKey || event.metaKey || event.ctrlKey;
-				setState("multiSelectionActive", still);
-				if (!event.shiftKey) setState("selectionKeyPressed", false);
+				set({ multiSelectionActive: still });
+				if (!event.shiftKey) set({ selectionKeyPressed: false });
 			}
 		};
 		window.addEventListener("keydown", down);
 		window.addEventListener("keyup", up);
-		onCleanup(() => {
+		return () => {
 			window.removeEventListener("keydown", down);
 			window.removeEventListener("keyup", up);
-		});
+		};
 	});
 
 	async function deleteElements(params?: {
 		nodes?: Partial<FlowNode>[];
 		edges?: Partial<FlowEdge>[];
 	}) {
-		const nodes = untrack(() => state.nodes);
-		const edges = untrack(() => state.edges);
+		const nodes = current.nodes;
+		const edges = current.edges;
 		const removed = await getElementsToRemove({
 			nodesToRemove: params?.nodes ?? nodes.filter((node) => node.selected),
 			edgesToRemove: params?.edges ?? edges.filter((edge) => edge.selected),
@@ -585,18 +571,15 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 				x: position.x - (bounds?.left ?? 0),
 				y: position.y - (bounds?.top ?? 0),
 			},
-			untrack(() => state.transform),
-			untrack(() => state.snapToGrid),
-			untrack(() => state.snapGrid),
+			current.transform,
+			current.snapToGrid,
+			current.snapGrid,
 		);
 	}
 
 	function flowToScreenPosition(position: XYPosition): XYPosition {
 		const bounds = domNode?.getBoundingClientRect();
-		const screen = rendererPointToPoint(
-			position,
-			untrack(() => state.transform),
-		);
+		const screen = rendererPointToPoint(position, current.transform);
 		return {
 			x: screen.x + (bounds?.left ?? 0),
 			y: screen.y + (bounds?.top ?? 0),
@@ -652,6 +635,10 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		get connection() {
 			return state.connection;
 		},
+		/** The connection as last written, for system callbacks that read it right after a write. */
+		getConnection() {
+			return current.connection;
+		},
 		get connectionLineType() {
 			return state.connectionLineType;
 		},
@@ -677,7 +664,7 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		setNodes,
 		setEdges,
 		updateNode(id: string, patch: Partial<FlowNode>) {
-			const nodes = untrack(() => state.nodes).map((node) => {
+			const nodes = current.nodes.map((node) => {
 				if (node.id !== id) return node;
 				return {
 					...node,
@@ -692,17 +679,11 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 			setNodes(nodes);
 		},
 		addEdge(connection: Connection | FlowEdge) {
-			setEdges(
-				addEdgeSystem(
-					connection,
-					untrack(() => state.edges),
-					{ onError },
-				),
-			);
+			setEdges(addEdgeSystem(connection, current.edges, { onError }));
 		},
 		async fitView(fitViewOptions?: FitViewOptionsBase) {
-			setState("fitViewQueued", true);
-			if (fitViewOptions) setState("fitViewOptions", fitViewOptions);
+			set({ fitViewQueued: true });
+			if (fitViewOptions) set({ fitViewOptions: fitViewOptions });
 			return resolveFitView();
 		},
 		zoomIn() {
@@ -715,8 +696,8 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 			return panZoom?.scaleTo(zoom) ?? Promise.resolve(false);
 		},
 		async setViewport(next: Viewport) {
-			setState("viewport", next);
-			setState("transform", [next.x, next.y, next.zoom]);
+			set({ viewport: next });
+			set({ transform: [next.x, next.y, next.zoom] });
 			await panZoom?.setViewport(next);
 		},
 		screenToFlowPosition,
@@ -735,10 +716,10 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 		updateInteraction,
 		attach,
 		setConnection(connection: ConnectionState<InternalNodeBase<FlowNode>>) {
-			setState("connection", connection);
+			set({ connection: connection });
 		},
 		cancelConnection() {
-			setState("connection", { ...initialConnection });
+			set({ connection: { ...initialConnection } });
 		},
 		setConnectionClickStart(
 			handle: {
@@ -747,26 +728,26 @@ export function createFlow(options: Accessor<FlowOptions> = () => ({})) {
 				id: string | null;
 			} | null,
 		) {
-			setState("connectionClickStartHandle", handle);
+			set({ connectionClickStartHandle: handle });
 		},
 		setSelection(rect: Selection | null, active: boolean) {
-			setState("userSelectionRect", rect);
-			setState("userSelectionActive", active);
+			set({ userSelectionRect: rect });
+			set({ userSelectionActive: active });
 		},
 		getStoreItems() {
 			return {
-				nodes: untrack(() => state.nodes),
+				nodes: current.nodes,
 				nodeLookup,
-				edges: untrack(() => state.edges),
-				nodeExtent: untrack(() => state.nodeExtent),
-				snapGrid: untrack(() => state.snapGrid),
-				snapToGrid: untrack(() => state.snapToGrid),
-				nodeOrigin: untrack(() => state.nodeOrigin),
-				multiSelectionActive: untrack(() => state.multiSelectionActive),
+				edges: current.edges,
+				nodeExtent: current.nodeExtent,
+				snapGrid: current.snapGrid,
+				snapToGrid: current.snapToGrid,
+				nodeOrigin: current.nodeOrigin,
+				multiSelectionActive: current.multiSelectionActive,
 				domNode: domNode ?? null,
-				transform: untrack(() => state.transform),
+				transform: current.transform,
 				autoPanOnNodeDrag: true,
-				nodesDraggable: untrack(() => state.nodesDraggable),
+				nodesDraggable: current.nodesDraggable,
 				selectNodesOnDrag: true,
 				// A threshold above 0 records the crossing event as the origin and skips it,
 				// so a drag delivered as one move never changes the node.

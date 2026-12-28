@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
-import type { Component } from "solid-js";
-import type { Store } from "solid-js/store";
+import { type Component } from "solid-js";
+import type { Accessor } from "solid-js";
 
 export type AnyProps = Record<string, any>;
 
@@ -20,5 +20,6 @@ export type EditorWithContentComponent<P extends AnyProps = AnyProps> =
 export type ContentComponent<P extends AnyProps = AnyProps> = {
 	setRenderer(id: string, renderer: ContentRenderer<P>): void;
 	removeRenderer(id: string): void;
-	renderers: Readonly<Store<Record<string, ContentRenderer<P> | undefined>>>;
+	/** The mounted renderers, in insertion order. A signal, so renderer objects stay unproxied. */
+	renderers: Accessor<readonly ContentRenderer<P>[]>;
 };

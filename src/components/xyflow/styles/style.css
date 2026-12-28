@@ -5,7 +5,7 @@
 	--xy-node-group-background-color-default: rgba(240, 240, 240, 0.25);
 	--xy-node-boxshadow-hover-default: 0 1px 4px 1px rgba(0, 0, 0, 0.08);
 	--xy-node-boxshadow-selected-default: 0 0 0 0.5px #1a192b;
-	--xy-node-border-radius-default: 0;
+	--xy-node-border-radius-default: 3px;
 
 	--xy-handle-background-color-default: #1a192b;
 	--xy-handle-border-color-default: #fff;

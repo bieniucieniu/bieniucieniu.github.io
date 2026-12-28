@@ -1,4 +1,4 @@
-import { Bird, Egg } from "lucide-solid";
+import { Bird, Egg } from "@lucide/solid";
 import { Show } from "solid-js";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
@@ -33,7 +33,7 @@ export function ChicksControls() {
 					aria-label="Chicks"
 					title={chicksOn() ? "Remove all chicks" : "Bring the chicks back"}
 					pressed={chicksOn()}
-					onChange={setChicksOn}
+					onPressedChange={setChicksOn}
 				>
 					<Bird />
 				</Toggle>

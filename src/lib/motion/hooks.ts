@@ -16,6 +16,7 @@ import {
 	createEffect,
 	createSignal,
 	onCleanup,
+	onSettled,
 	untrack,
 } from "solid-js";
 import { startDragControls } from "./state";
@@ -55,10 +56,10 @@ export function useSpring<T extends number | string>(
 ): MotionValue<T> {
 	const initial = untrack(() => read(source));
 	const value = motionValue(isMotionValue(initial) ? initial.get() : initial);
-	createEffect(() => {
-		const stop = attachSpring(value, read(source), read(options ?? {}));
-		onCleanup(stop);
-	});
+	createEffect(
+		() => ({ target: read(source), springOptions: read(options ?? {}) }),
+		({ target, springOptions }) => attachSpring(value, target, springOptions),
+	);
 	onCleanup(() => value.destroy());
 	return value;
 }
@@ -93,12 +94,11 @@ export function useMotionTemplate(
 
 export function useVelocity(value: MotionValue<number>): MotionValue<number> {
 	const velocity = motionValue(value.getVelocity());
-	createEffect(() => {
-		const stop = value.on("change", () => {
+	onCleanup(
+		value.on("change", () => {
 			velocity.set(value.getVelocity());
-		});
-		onCleanup(stop);
-	});
+		}),
+	);
 	onCleanup(() => velocity.destroy());
 	return velocity;
 }
@@ -119,13 +119,11 @@ export function useTime(): MotionValue<number> {
 export function useAnimationFrame(
 	callback: (timestamp: number, delta: number) => void,
 ) {
-	createEffect(() => {
-		const step = ({ timestamp, delta }: FrameData) => {
-			callback(timestamp, delta);
-		};
-		frame.update(step, true);
-		onCleanup(() => cancelFrame(step));
-	});
+	const step = ({ timestamp, delta }: FrameData) => {
+		callback(timestamp, delta);
+	};
+	frame.update(step, true);
+	onCleanup(() => cancelFrame(step));
 }
 
 export function useMotionValueEvent<T>(
@@ -133,10 +131,7 @@ export function useMotionValueEvent<T>(
 	event: "change",
 	callback: (latest: T) => void,
 ) {
-	createEffect(() => {
-		const stop = value.on(event, callback);
-		onCleanup(stop);
-	});
+	onCleanup(value.on(event, callback));
 }
 
 type ViewOptions = {
@@ -151,30 +146,34 @@ export function useInView(
 	options?: ViewOptions | Accessor<ViewOptions | undefined>,
 ): Accessor<boolean> {
 	const [visible, setVisible] = createSignal(false);
-	createEffect(() => {
-		const element = target();
-		if (!element) return;
-		const opts = options === undefined ? undefined : read(options);
-		const stop = inView(
-			element,
-			() => {
-				setVisible(true);
-				if (opts?.once) return;
-				return () => setVisible(false);
-			},
-			opts,
-		);
-		onCleanup(() => {
-			stop();
-			setVisible(false);
-		});
-	});
+	createEffect(
+		() => ({
+			element: target(),
+			opts: options === undefined ? undefined : read(options),
+		}),
+		({ element, opts }) => {
+			if (!element) return;
+			const stop = inView(
+				element,
+				() => {
+					setVisible(true);
+					if (opts?.once) return;
+					return () => setVisible(false);
+				},
+				opts,
+			);
+			return () => {
+				stop();
+				setVisible(false);
+			};
+		},
+	);
 	return visible;
 }
 
 export function useReducedMotion(): Accessor<boolean> {
 	const [reduced, setReduced] = createSignal(false);
-	createEffect(() => {
+	onSettled(() => {
 		if (
 			typeof window === "undefined" ||
 			typeof window.matchMedia !== "function"
@@ -184,7 +183,7 @@ export function useReducedMotion(): Accessor<boolean> {
 		const update = () => setReduced(query.matches);
 		update();
 		query.addEventListener("change", update);
-		onCleanup(() => query.removeEventListener("change", update));
+		return () => query.removeEventListener("change", update);
 	});
 	return reduced;
 }
@@ -196,23 +195,23 @@ export function useScroll(
 	const scrollY = motionValue(0);
 	const scrollXProgress = motionValue(0);
 	const scrollYProgress = motionValue(0);
-	createEffect(() => {
-		const opts = options === undefined ? {} : (read(options) ?? {});
-		const stop = scrollInfo(
-			(info) => {
-				scrollX.set(info.x.current);
-				scrollY.set(info.y.current);
-				scrollXProgress.set(info.x.progress);
-				scrollYProgress.set(info.y.progress);
-			},
-			{
-				container: opts.container,
-				target: opts.target,
-				offset: opts.offset,
-			},
-		);
-		onCleanup(stop);
-	});
+	createEffect(
+		() => (options === undefined ? {} : (read(options) ?? {})),
+		(opts) =>
+			scrollInfo(
+				(info) => {
+					scrollX.set(info.x.current);
+					scrollY.set(info.y.current);
+					scrollXProgress.set(info.x.progress);
+					scrollYProgress.set(info.y.progress);
+				},
+				{
+					container: opts.container,
+					target: opts.target,
+					offset: opts.offset,
+				},
+			),
+	);
 	onCleanup(() => {
 		scrollX.destroy();
 		scrollY.destroy();

@@ -1,8 +1,10 @@
-import { type JSX, createContext, useContext } from "solid-js";
+import { type JSX } from "@solidjs/web";
+import { createContext, useContext } from "solid-js";
 import type { Flow } from "@/lib/xyflow/createFlow";
 
-export const FlowContext = createContext<Flow>();
-export const NodeIdContext = createContext<string>();
+// Optional contexts default to null: Solid 2 throws on a read with no provider and no default.
+export const FlowContext = createContext<Flow | null>(null);
+export const NodeIdContext = createContext<string | null>(null);
 
 export function useFlow(): Flow {
 	const flow = useContext(FlowContext);
@@ -11,13 +13,9 @@ export function useFlow(): Flow {
 }
 
 export function useNodeId(): string | undefined {
-	return useContext(NodeIdContext);
+	return useContext(NodeIdContext) ?? undefined;
 }
 
 export function FlowProvider(props: { flow: Flow; children: JSX.Element }) {
-	return (
-		<FlowContext.Provider value={props.flow}>
-			{props.children}
-		</FlowContext.Provider>
-	);
+	return <FlowContext value={props.flow}>{props.children}</FlowContext>;
 }

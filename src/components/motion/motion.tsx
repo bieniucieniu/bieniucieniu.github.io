@@ -1,14 +1,13 @@
 import { isMotionValue } from "motion";
+import { dynamic } from "@solidjs/web";
 import {
 	type Component,
 	createEffect,
-	on,
+	omit,
 	onCleanup,
-	splitProps,
 	untrack,
 	useContext,
 } from "solid-js";
-import { Dynamic } from "solid-js/web";
 import {
 	MotionConfigContext,
 	VariantContext,
@@ -35,7 +34,7 @@ import {
 	type AnimationControls,
 	type MotionComponentProps,
 	type MotionStyle,
-} from "@/lib/motion/types";
+} from "../../lib/motion/types";
 
 const components = new Map<string, Component<MotionComponentProps>>();
 
@@ -58,7 +57,9 @@ function staticStyle(
 
 function createMotionComponent(tag: string): Component<MotionComponentProps> {
 	return (props) => {
-		const [local, rest] = splitProps(props, motionPropKeys);
+		const local = props;
+		const rest = omit(props, ...motionPropKeys);
+		const Tag = dynamic(() => tag);
 		const config = useContext(MotionConfigContext);
 		const presence = useContext(PresenceContext);
 		const parent = useContext(VariantContext);
@@ -149,74 +150,77 @@ function createMotionComponent(tag: string): Component<MotionComponentProps> {
 		function setRef(node: Element) {
 			element = node;
 			state.attach(node);
-			const ref = local.ref;
-			if (typeof ref === "function") ref(node);
+			// Solid 2 hands a component its ref as a callback or a (nested) array of callbacks.
+			const ref: unknown = local.ref;
+			for (const fn of [ref].flat(Infinity)) {
+				if (typeof fn === "function") fn(node);
+			}
 		}
 
-		createEffect(() => {
-			const present = presence?.isPresent() ?? true;
-			const snap = capture();
-			if (!present) {
-				if (leaving) return;
-				leaving = true;
-				state.prepare(snap);
-				const node = element;
-				pinned =
-					presence?.popLayout() && node instanceof HTMLElement
-						? pinPopLayout(node, presence.anchorX(), presence.anchorY())
-						: undefined;
-				const done = state.exit().finally(() => {
+		// Compute reads the props; the apply phase runs the animation after the DOM commit.
+		createEffect(
+			() => ({ present: presence?.isPresent() ?? true, snap: capture() }),
+			({ present, snap }) => {
+				if (!present) {
 					if (leaving) return;
+					leaving = true;
+					state.prepare(snap);
+					const node = element;
+					pinned =
+						presence?.popLayout() && node instanceof HTMLElement
+							? pinPopLayout(node, presence.anchorX(), presence.anchorY())
+							: undefined;
+					const done = state.exit().finally(() => {
+						if (leaving) return;
+						pinned?.();
+						pinned = undefined;
+					});
+					presence?.registerExit(done);
+					return;
+				}
+				if (leaving) {
+					leaving = false;
 					pinned?.();
 					pinned = undefined;
-				});
-				presence?.registerExit(done);
-				return;
-			}
-			if (leaving) {
-				leaving = false;
-				pinned?.();
-				pinned = undefined;
-				state.cancelExit();
-			}
-			scheduleMotion(() => state.apply(snap));
-		});
+					state.cancelExit();
+				}
+				scheduleMotion(() => state.apply(snap));
+			},
+		);
 
 		// `initialStyle` covers the first paint. Later changes to plain (non-MotionValue) style
 		// values are written here; transform keys stay with MotionState.
 		createEffect(
-			on(
-				() => staticStyle(local.style),
-				(next, prev) => {
-					const node = element;
-					if (
-						!prev ||
-						!(node instanceof HTMLElement || node instanceof SVGElement)
-					)
-						return;
-					for (const key of Object.keys(prev)) {
-						if (!(key in next) && !isTransformKey(key))
-							node.style.removeProperty(key);
-					}
-					for (const [key, value] of Object.entries(next)) {
-						if (isTransformKey(key) || prev[key] === value) continue;
-						node.style.setProperty(key, String(value));
-					}
-				},
-				{ defer: true },
-			),
+			() => staticStyle(local.style),
+			(next, prev) => {
+				const node = element;
+				if (
+					!prev ||
+					!(node instanceof HTMLElement || node instanceof SVGElement)
+				)
+					return;
+				for (const key of Object.keys(prev)) {
+					if (!(key in next) && !isTransformKey(key))
+						node.style.removeProperty(key);
+				}
+				for (const [key, value] of Object.entries(next)) {
+					if (isTransformKey(key) || prev[key] === value) continue;
+					node.style.setProperty(key, String(value));
+				}
+			},
 		);
 
-		createEffect(() => {
-			const child = local.children;
-			const node = element;
-			if (!node || !isMotionValue(child)) return;
-			node.textContent = String(child.get());
-			const stop = child.on("change", (latest) => {
-				node.textContent = String(latest);
-			});
-			onCleanup(stop);
-		});
+		createEffect(
+			() => local.children,
+			(child) => {
+				const node = element;
+				if (!node || !isMotionValue(child)) return;
+				node.textContent = String(child.get());
+				return child.on("change", (latest) => {
+					node.textContent = String(latest);
+				});
+			},
+		);
 
 		onCleanup(() => state.destroy());
 
@@ -227,11 +231,11 @@ function createMotionComponent(tag: string): Component<MotionComponentProps> {
 		};
 
 		return (
-			<VariantContext.Provider value={variants}>
-				<Dynamic component={tag} {...rest} ref={setRef} style={initialStyle}>
+			<VariantContext value={variants}>
+				<Tag {...rest} ref={setRef} style={initialStyle}>
 					{rendered()}
-				</Dynamic>
-			</VariantContext.Provider>
+				</Tag>
+			</VariantContext>
 		);
 	};
 }

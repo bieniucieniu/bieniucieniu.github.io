@@ -1,6 +1,6 @@
-import { ToggleButton as ToggleButtonPrimitive } from "@kobalte/core/toggle-button";
-import { type ComponentProps, splitProps } from "solid-js";
-import { cn } from "@/lib/utils";
+import { Toggle as TogglePrimitive } from "@ui-sdk/solid/toggle";
+import { type ComponentProps, omit } from "solid-js";
+import { type ClassValue, cn, partClass } from "@/lib/utils";
 
 const toggleVariantClasses = {
 	default: "bg-transparent",
@@ -20,33 +20,34 @@ export type ToggleSize = keyof typeof toggleSizeClasses;
 export function toggleVariants(options?: {
 	variant?: ToggleVariant;
 	size?: ToggleSize;
-	class?: string;
+	class?: ClassValue;
 }) {
 	return cn(
-		"group/toggle inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium whitespace-nowrap transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:bg-muted dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+		"group/toggle inline-flex items-center justify-center gap-1 rounded-md text-xs font-medium whitespace-nowrap transition-all outline-none hover:bg-muted hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-pressed:bg-muted dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		toggleVariantClasses[options?.variant ?? "default"],
 		toggleSizeClasses[options?.size ?? "default"],
 		options?.class,
 	);
 }
 
-type ToggleProps = ComponentProps<typeof ToggleButtonPrimitive> & {
+export type ToggleProps = ComponentProps<typeof TogglePrimitive> & {
 	variant?: ToggleVariant;
 	size?: ToggleSize;
 };
 
 export function Toggle(props: ToggleProps) {
-	const [, rest] = splitProps(props, ["class", "ref", "variant", "size"]);
+	const rest = omit(props, "variant", "size");
 	return (
-		<ToggleButtonPrimitive
-			ref={props.ref}
-			data-slot="toggle"
-			class={toggleVariants({
-				variant: props.variant,
-				size: props.size,
-				class: props.class,
-			})}
+		<TogglePrimitive
+			data-variant={props.variant ?? "default"}
+			data-size={props.size ?? "default"}
 			{...rest}
+			class={partClass(
+				() => toggleVariants({ variant: props.variant, size: props.size }),
+				props.class,
+			)}
 		/>
 	);
 }
+
+export { ToggleIcon } from "@ui-sdk/solid/toggle";

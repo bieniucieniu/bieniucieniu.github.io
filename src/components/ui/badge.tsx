@@ -1,6 +1,6 @@
-import type { JSX } from "solid-js";
-import { splitProps } from "solid-js";
-import { cn } from "@/lib/utils";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
+import { type ClassValue, cn } from "@/lib/utils";
 
 const badgeVariantClasses = {
 	default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
@@ -17,7 +17,7 @@ export type BadgeVariant = keyof typeof badgeVariantClasses;
 
 export function badgeVariants(options?: {
 	variant?: BadgeVariant;
-	class?: string;
+	class?: ClassValue;
 }) {
 	return cn(
 		"group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-[0.625rem] font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-2.5!",
@@ -29,14 +29,13 @@ export function badgeVariants(options?: {
 export function Badge(
 	props: JSX.HTMLAttributes<HTMLSpanElement> & { variant?: BadgeVariant },
 ) {
-	const [, rest] = splitProps(props, ["class", "ref", "variant"]);
+	const rest = omit(props, "variant");
 	return (
 		<span
-			ref={props.ref}
 			data-slot="badge"
 			data-variant={props.variant ?? "default"}
-			class={badgeVariants({ variant: props.variant, class: props.class })}
 			{...rest}
+			class={badgeVariants({ variant: props.variant, class: props.class })}
 		/>
 	);
 }

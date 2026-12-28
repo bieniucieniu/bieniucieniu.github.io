@@ -1,4 +1,4 @@
-import { type Component, For, onMount } from "solid-js";
+import { type Component, For, onSettled } from "solid-js";
 import { Page, Section } from "@/components/layout";
 import { TextLink } from "@/components/text-link";
 import MotionDemo from "@/demos/motion";
@@ -40,7 +40,7 @@ const libs: Lib[] = [
 export default function LibsPage() {
 	// The page is lazy-loaded, so the browser's own hash scroll runs before
 	// the sections exist. Scroll once they are mounted.
-	onMount(() => {
+	onSettled(() => {
 		const id = decodeURIComponent(location.hash.slice(1));
 		if (!libs.some((lib) => lib.slug === id)) return;
 		setTimeout(() =>
@@ -64,7 +64,7 @@ export default function LibsPage() {
 							<h3 class="font-bold">
 								<TextLink
 									variant="quiet"
-									href={`${repo}/tree/main/packages/1.9/src/components/${lib.slug}`}
+									href={`${repo}/tree/main/packages/kit/src/components/${lib.slug}`}
 								>
 									{lib.title}
 								</TextLink>

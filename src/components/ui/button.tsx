@@ -1,14 +1,15 @@
-import type { JSX } from "solid-js";
-import { splitProps } from "solid-js";
-import { cn } from "@/lib/utils";
+import { Button as ButtonPrimitive } from "@ui-sdk/solid/button";
+import type { ComponentProps } from "solid-js";
+import { omit } from "solid-js";
+import { type ClassValue, cn, partClass } from "@/lib/utils";
 
 const buttonBase =
-	"group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-xs/relaxed font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+	"group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-xs/relaxed font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 data-pending:cursor-progress aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 const buttonVariantClasses = {
 	default: "bg-primary text-primary-foreground hover:bg-primary/80",
 	outline:
-		"border-border hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:bg-input/30",
+		"border-border hover:bg-input/50 hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-open:bg-muted data-open:text-foreground dark:bg-input/30",
 	secondary:
 		"bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
 	ghost:
@@ -36,7 +37,7 @@ export type ButtonSize = keyof typeof buttonSizeClasses;
 export function buttonVariants(options?: {
 	variant?: ButtonVariant;
 	size?: ButtonSize;
-	class?: string;
+	class?: ClassValue;
 }) {
 	return cn(
 		buttonBase,
@@ -46,25 +47,23 @@ export function buttonVariants(options?: {
 	);
 }
 
-export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
+export type ButtonProps = ComponentProps<typeof ButtonPrimitive> & {
 	variant?: ButtonVariant;
 	size?: ButtonSize;
-}
+};
 
+/** A button on ui-sdk's Button: native props, `render` for links, and a pending state for async `onClick`. */
 export function Button(props: ButtonProps) {
-	const [, rest] = splitProps(props, ["class", "ref", "variant", "size"]);
+	const rest = omit(props, "variant", "size");
 	return (
-		<button
-			ref={props.ref}
-			data-slot="button"
+		<ButtonPrimitive
 			data-variant={props.variant ?? "default"}
 			data-size={props.size ?? "default"}
-			class={buttonVariants({
-				variant: props.variant,
-				size: props.size,
-				class: props.class,
-			})}
 			{...rest}
+			class={partClass(
+				() => buttonVariants({ variant: props.variant, size: props.size }),
+				props.class,
+			)}
 		/>
 	);
 }

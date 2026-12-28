@@ -11,10 +11,10 @@ import {
 	pointToRendererPoint,
 } from "@xyflow/system";
 import { Show, createMemo } from "solid-js";
-import { Dynamic } from "solid-js/web";
+import { dynamic } from "@solidjs/web";
 import { useFlow } from "../context";
 import { cx } from "@/lib/utils/xyflow/cx";
-import type { EdgeComponentProps, FlowEdge } from "@/lib/xyflow/types";
+import type { EdgeComponentProps, FlowEdge } from "../../../lib/xyflow/types";
 
 export function BaseEdge(props: {
 	path: string;
@@ -177,6 +177,15 @@ export function EdgeView(props: { edge: FlowEdge }) {
 		};
 	});
 
+	const EdgeComponent = dynamic(
+		() =>
+			flow.edgeTypes[props.edge.type || "default"] ??
+			builtinEdgeTypes[
+				(props.edge.type || "default") as keyof typeof builtinEdgeTypes
+			] ??
+			builtinEdgeTypes.default,
+	);
+
 	const onClick = (event: MouseEvent) => {
 		event.stopPropagation();
 		flow.addSelectedEdges([props.edge.id]);
@@ -207,17 +216,10 @@ export function EdgeView(props: { edge: FlowEdge }) {
 						)}
 						data-id={props.edge.id}
 						data-testid={`rf__edge-${props.edge.id}`}
-						on:click={onClick}
+						// A native listener: it must stop the click before the pane's own native listener.
+						ref={(el) => el.addEventListener("click", onClick)}
 					>
-						<Dynamic
-							component={
-								flow.edgeTypes[props.edge.type || "default"] ??
-								builtinEdgeTypes[
-									(props.edge.type ||
-										"default") as keyof typeof builtinEdgeTypes
-								] ??
-								builtinEdgeTypes.default
-							}
+						<EdgeComponent
 							edge={props.edge}
 							sourceX={geo().sourceX}
 							sourceY={geo().sourceY}

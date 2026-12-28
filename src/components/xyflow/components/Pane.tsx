@@ -7,11 +7,12 @@ import {
 	type EdgeChange,
 	type NodeChange,
 } from "@xyflow/system";
-import { type JSX, Show } from "solid-js";
+import { type JSX } from "@solidjs/web";
+import { Show } from "solid-js";
 import { getSelectionChanges } from "@/lib/utils/xyflow/changes";
 import { useFlow } from "../context";
 import { cx } from "@/lib/utils/xyflow/cx";
-import type { FlowEdge, FlowNode } from "@/lib/xyflow/types";
+import type { FlowEdge, FlowNode } from "../../../lib/xyflow/types";
 
 const layerStyle: JSX.CSSProperties = {
 	position: "absolute",

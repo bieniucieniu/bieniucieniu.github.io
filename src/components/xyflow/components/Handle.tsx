@@ -6,7 +6,7 @@ import {
 	type Connection,
 	type HandleType,
 } from "@xyflow/system";
-import { createEffect, splitProps, untrack } from "solid-js";
+import { createEffect, omit } from "solid-js";
 import { useFlow, useNodeId } from "../context";
 import { cx } from "@/lib/utils/xyflow/cx";
 
@@ -22,16 +22,16 @@ export type HandleProps = {
 };
 
 export function Handle(props: HandleProps) {
-	const [, rest] = splitProps(props, [
+	const rest = omit(
+		props,
 		"type",
 		"position",
 		"id",
-		"class",
 		"isConnectable",
 		"isConnectableStart",
 		"isConnectableEnd",
 		"onConnect",
-	]);
+	);
 	const flow = useFlow();
 	const nodeId = useNodeId();
 	let handleElement: HTMLDivElement | undefined;
@@ -47,16 +47,11 @@ export function Handle(props: HandleProps) {
 		return flow.nodesConnectable;
 	};
 
-	createEffect(() => {
-		const side = position();
-		untrack(() => {
-			const id = nodeId;
-			const nodeElement = handleElement?.closest(".xy-flow__node");
-			if (!id || !(nodeElement instanceof HTMLDivElement) || !side) return;
-			flow.updateNodeInternals(
-				new Map([[id, { id, nodeElement, force: true }]]),
-			);
-		});
+	createEffect(position, (side) => {
+		const id = nodeId;
+		const nodeElement = handleElement?.closest(".xy-flow__node");
+		if (!id || !(nodeElement instanceof HTMLDivElement) || !side) return;
+		flow.updateNodeInternals(new Map([[id, { id, nodeElement, force: true }]]));
 	});
 	const connectableStart = () => props.isConnectableStart !== false;
 	const connectableEnd = () => props.isConnectableEnd !== false;
@@ -118,7 +113,7 @@ export function Handle(props: HandleProps) {
 			updateConnection: (connection) => flow.setConnection(connection),
 			onConnect: finish,
 			getTransform: () => flow.getStoreItems().transform,
-			getFromHandle: () => flow.connection.fromHandle,
+			getFromHandle: () => flow.getConnection().fromHandle,
 			autoPanSpeed: 15,
 			dragThreshold: 1,
 		});

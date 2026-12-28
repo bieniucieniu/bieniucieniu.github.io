@@ -1,13 +1,5 @@
-import {
-	For,
-	Show,
-	type JSX,
-	createEffect,
-	createSignal,
-	on,
-	onCleanup,
-	onMount,
-} from "solid-js";
+import { type JSX } from "@solidjs/web";
+import { For, Show, createEffect, createSignal, onSettled } from "solid-js";
 import { FlowProvider, useFlow } from "./context";
 import type { Flow as FlowStore } from "@/lib/xyflow/createFlow";
 import { ConnectionLine, EdgeView } from "./components/Edges";
@@ -63,30 +55,28 @@ function FlowSurface(props: {
 		if (updates.size) flow.updateNodeInternals(updates);
 	});
 
-	onMount(() => {
+	onSettled(() => {
 		if (!root || !renderer) return;
 		const stop = flow.attach(root, renderer);
 		setReady(true);
-		onCleanup(() => {
+		return () => {
 			stop();
 			resizeObserver.disconnect();
-		});
+		};
 	});
 
 	// `updateInteraction` reads the store untracked, so its inputs are tracked here.
 	createEffect(
-		on(
-			[
-				ready,
-				() => flow.userSelectionActive,
-				() => flow.connection.inProgress,
-				() => flow.selectionKeyPressed,
-				() => flow.selectionOnDrag,
-			],
-			([isReady]) => {
-				if (isReady) flow.updateInteraction();
-			},
-		),
+		() => [
+			ready(),
+			flow.userSelectionActive,
+			flow.connection.inProgress,
+			flow.selectionKeyPressed,
+			flow.selectionOnDrag,
+		],
+		([isReady]) => {
+			if (isReady) flow.updateInteraction();
+		},
 	);
 
 	return (

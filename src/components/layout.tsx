@@ -1,8 +1,8 @@
-import { A } from "@solidjs/router";
-import { For, type JSX } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { For } from "solid-js";
 import { ChicksControls } from "@/components/chicks-controls";
 import { motion } from "@/components/motion";
-import { activeLink, TextLink } from "@/components/text-link";
+import { TextLink } from "@/components/text-link";
 import { Separator } from "@/components/ui/separator";
 import { contacts } from "@/lib/data";
 
@@ -19,19 +19,14 @@ export default function Layout(props: { children?: JSX.Element }) {
 			<header class="flex flex-col gap-4">
 				<div>
 					<h1 class="text-3xl font-black sm:text-4xl">
-						<A href="/">Mikołaj Bień</A>
+						<a href="/">Mikołaj Bień</a>
 					</h1>
 					<p class="text-muted-foreground">Web developer</p>
 				</div>
 				<nav aria-label="Main" class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
 					<For each={nav}>
 						{(item) => (
-							<TextLink
-								variant="quiet"
-								href={item.href}
-								end
-								activeClass={activeLink}
-							>
+							<TextLink variant="quiet" href={item.href}>
 								{item.label}
 							</TextLink>
 						)}

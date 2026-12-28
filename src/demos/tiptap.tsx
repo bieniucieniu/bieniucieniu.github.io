@@ -55,7 +55,7 @@ function MenuBar() {
 							class={invertControl}
 							aria-label={mark.name}
 							pressed={state()?.[mark.name] ?? false}
-							onChange={() => chain().toggleMark(mark.name).run()}
+							onPressedChange={() => chain().toggleMark(mark.name).run()}
 							onMouseDown={keepSelection}
 						>
 							<span class={mark.class}>{mark.label}</span>
@@ -69,7 +69,7 @@ function MenuBar() {
 					class={invertControl}
 					aria-label="Heading"
 					pressed={state()?.h2 ?? false}
-					onChange={() => chain().toggleHeading({ level: 2 }).run()}
+					onPressedChange={() => chain().toggleHeading({ level: 2 }).run()}
 					onMouseDown={keepSelection}
 				>
 					H2
@@ -79,7 +79,7 @@ function MenuBar() {
 					class={invertControl}
 					aria-label="Bullet list"
 					pressed={state()?.list ?? false}
-					onChange={() => chain().toggleBulletList().run()}
+					onPressedChange={() => chain().toggleBulletList().run()}
 					onMouseDown={keepSelection}
 				>
 					List

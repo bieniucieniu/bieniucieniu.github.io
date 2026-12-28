@@ -2,7 +2,7 @@
 
 Personal portfolio site for [Mikołaj Bień](https://github.com/bieniucieniu).
 
-Built with SolidJS, Vite+, Tailwind CSS and `@solidjs/router`. UI components, Tiptap, xyflow and Motion bindings come from the [solidx](https://github.com/bieniucieniu/solidx) shadcn registry (copied into `src/`, radius set to 0).
+Built with SolidJS 2, Vite+, Tailwind CSS and `@solidjs/router`. UI components, Tiptap, xyflow and Motion bindings come from the [solidx](https://github.com/bieniucieniu/solidx) shadcn registry (copied into `src/`, radius set to 0).
 
 Add or update a component:
 

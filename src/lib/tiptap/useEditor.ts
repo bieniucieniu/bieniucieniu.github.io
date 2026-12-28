@@ -3,9 +3,8 @@ import {
 	type Accessor,
 	createEffect,
 	createSignal,
-	on,
 	onCleanup,
-	onMount,
+	onSettled,
 	untrack,
 } from "solid-js";
 
@@ -102,7 +101,8 @@ export function useEditor(
 export function useEditor(
 	options: Accessor<UseEditorOptions> = () => ({}),
 ): Accessor<Editor | null> {
-	const [editor, setEditor] = createSignal<Editor | null>(null);
+	// The latest editor, for imperative reads: signal writes land on the next microtask.
+	let editorInstance: Editor | null = null;
 	let instanceId = "";
 	let isComponentMounted = false;
 	let scheduledDestructionTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -130,7 +130,7 @@ export function useEditor(
 	};
 
 	const refreshEditorInstance = (opts: UseEditorOptions) => {
-		const currentInstance = untrack(editor);
+		const currentInstance = editorInstance;
 		if (currentInstance && !currentInstance.isDestroyed) {
 			currentInstance.destroy();
 		}
@@ -188,16 +188,19 @@ export function useEditor(
 		return null;
 	};
 
-	const initial = getInitialEditor();
-	if (initial) {
-		setEditor(initial);
+	// The first editor is the signal's initial value: Solid 2 rejects writes in a component body.
+	editorInstance = getInitialEditor();
+	const [editor, setEditorSignal] = createSignal<Editor | null>(editorInstance);
+	function setEditor(next: Editor | null) {
+		editorInstance = next;
+		setEditorSignal(next);
 	}
 
-	onMount(() => {
+	onSettled(() => {
 		isComponentMounted = true;
 		clearTimeout(scheduledDestructionTimeout);
 
-		const instance = untrack(editor);
+		const instance = editorInstance;
 		if (!instance && !isSSR) {
 			refreshEditorInstance(untrack(options));
 		}
@@ -205,33 +208,31 @@ export function useEditor(
 
 	onCleanup(() => {
 		isComponentMounted = false;
-		scheduleDestroy(untrack(editor), instanceId);
+		scheduleDestroy(editorInstance, instanceId);
 	});
 
 	// Re-sync options or recreate
 	createEffect(
-		on(
-			options,
-			(opts) => {
-				const instance = untrack(editor);
-				if (!instance || instance.isDestroyed) {
-					if (isComponentMounted) {
-						refreshEditorInstance(opts);
-					}
-					return;
-				}
-
-				if (shouldRecreate(opts, instance.options)) {
+		options,
+		(opts) => {
+			const instance = editorInstance;
+			if (!instance || instance.isDestroyed) {
+				if (isComponentMounted) {
 					refreshEditorInstance(opts);
-				} else if (!compareOptions(opts, instance.options)) {
-					instance.setOptions({
-						...opts,
-						editable: opts.editable ?? instance.isEditable,
-					});
 				}
-			},
-			{ defer: true },
-		),
+				return;
+			}
+
+			if (shouldRecreate(opts, instance.options)) {
+				refreshEditorInstance(opts);
+			} else if (!compareOptions(opts, instance.options)) {
+				instance.setOptions({
+					...opts,
+					editable: opts.editable ?? instance.isEditable,
+				});
+			}
+		},
+		{ defer: true },
 	);
 
 	return editor;

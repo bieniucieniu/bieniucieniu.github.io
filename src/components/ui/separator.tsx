@@ -1,19 +1,15 @@
-import { Separator as SeparatorPrimitive } from "@kobalte/core/separator";
-import { type ComponentProps, splitProps } from "solid-js";
-import { cn } from "@/lib/utils";
+import { Separator as SeparatorPrimitive } from "@ui-sdk/solid/separator";
+import { type ComponentProps } from "solid-js";
+import { partClass } from "@/lib/utils";
 
-type SeparatorProps = ComponentProps<typeof SeparatorPrimitive>;
-
-export function Separator(props: SeparatorProps) {
-	const [, rest] = splitProps(props, ["class", "ref"]);
+export function Separator(props: ComponentProps<typeof SeparatorPrimitive>) {
 	return (
 		<SeparatorPrimitive
-			ref={props.ref}
-			class={cn(
+			{...props}
+			class={partClass(
 				"shrink-0 border-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:w-px data-[orientation=vertical]:self-stretch",
 				props.class,
 			)}
-			{...rest}
 		/>
 	);
 }
