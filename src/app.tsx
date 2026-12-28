@@ -1,30 +1,33 @@
 import { createRouter, intentPreload } from "@solidjs/router";
-import { lazy, Loading } from "solid-js";
+import { fileRoutes } from "@solidjs/router/fs";
+import { Loading } from "solid-js";
+import { pageRoutes } from "virtual:file-routes";
 import Layout from "@/components/layout";
-import Home from "@/routes";
-import NotFound from "@/routes/[...404]";
-import Experience from "@/routes/experience";
-import Projects from "@/routes/projects";
+import { createChicks } from "./lib/chicks";
 
 const Router = createRouter({
-	routes: [
-		{ path: "/", component: Home },
-		{ path: "/experience", component: Experience },
-		{ path: "/projects", component: Projects },
-		{ path: "/libs", component: lazy(() => import("@/routes/libs")) },
-		{ path: "*404", component: NotFound },
-	],
+	routes: fileRoutes(pageRoutes),
 	preloadLinks: intentPreload(),
 });
 
 export default function App() {
+	const game = createChicks();
 	return (
-		<Router>
-			{(props) => (
-				<Layout>
-					<Loading>{props.children}</Loading>
-				</Layout>
-			)}
-		</Router>
+		<>
+			<canvas
+				ref={(it) => game.load(it)}
+				class="fixed inset-0 w-full h-full -z-1 pointer-events-none"
+				style={{
+					"image-rendering": "pixelated",
+				}}
+			/>
+			<Router>
+				{(props) => (
+					<Layout game={game}>
+						<Loading>{props.children}</Loading>
+					</Layout>
+				)}
+			</Router>
+		</>
 	);
 }

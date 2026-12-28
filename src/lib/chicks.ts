@@ -11,93 +11,86 @@
  */
 
 import { createSignal } from "solid-js";
-import type { MainModule } from "../../game/zig-out/chicks.mjs";
+import type { MainModule, WasmModule } from "../../game/zig-out/chicks.mjs";
 
-/** The running game, once loaded (never, under reduced motion or without WebGL). */
-const [chicks, setChicks] = createSignal<MainModule>();
-export { chicks };
+export interface Chicks {
+	readonly chicks: WasmModule | undefined;
+	readonly on: boolean;
+	setOn: (on: boolean) => void;
+	respawn: () => void;
+	load: (canvas: HTMLCanvasElement) => Promise<void>;
+}
 
-/** Whether the chicks are on. Remembered per browser in localStorage. */
-const storageKey = "chicks";
-const [chicksOn, setOn] = createSignal(readOn());
-export { chicksOn };
+export function createChicks(): Chicks {
+	const [chicks, setChicks] = createSignal<MainModule>();
 
-function readOn() {
-	try {
-		return localStorage.getItem(storageKey) !== "off";
-	} catch {
-		return true; // storage blocked: default to on, just not remembered
+	/** Whether the chicks are on. Remembered per browser in localStorage. */
+	const storageKey = "chicks";
+	const [chicksOn, setOn] = createSignal(readOn());
+
+	function readOn() {
+		try {
+			return localStorage.getItem(storageKey) !== "off";
+		} catch {
+			return true; // storage blocked: default to on, just not remembered
+		}
 	}
-}
 
-/** Turns the chicks off (they die) or on (a fresh flock hatches). */
-export function setChicksOn(on: boolean) {
-	const game = chicks();
-	if (!game || on === chicksOn()) return;
-	if (on) game._chicks_respawn();
-	else game._chicks_kill();
-	setOn(on);
-	try {
-		localStorage.setItem(storageKey, on ? "on" : "off");
-	} catch {
-		// Not remembered; the toggle still works for this page.
+	const startedCanvas = new WeakSet();
+
+	async function load(canvas: HTMLCanvasElement) {
+		if (startedCanvas.has(canvas)) return;
+		startedCanvas.add(canvas);
+
+		if (!canvas.id) canvas.id = `chicks-${crypto.randomUUID()}`;
+
+		const { default: createChicks } =
+			await import("../../game/zig-out/chicks.mjs");
+		const game = await createChicks({ canvas, print: () => {} });
+		// Off from an earlier visit: remove the flock before its first frame. They
+		// are all still eggs, which vanish without a death animation.
+		if (!chicksOn()) game._chicks_kill();
+		setChicks(game);
+
+		window.addEventListener(
+			"pointerup",
+			(e) => {
+				// Presses on the chick controls (chicks-controls.tsx) drop no seed.
+				if (
+					e.target instanceof Element &&
+					e.target.closest("[data-chicks-controls]")
+				)
+					return;
+				game._chicks_click(e.clientX, e.clientY, e.button);
+			},
+			{ capture: true, passive: true },
+		);
 	}
-}
 
-/** Replaces the flock with a fresh one (only while on). */
-export function respawnChicks() {
-	if (chicksOn()) chicks()?._chicks_respawn();
-}
-
-let started = false;
-
-export function startChicks() {
-	if (started) return;
-	started = true;
-	if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-	const canvas = document.createElement("canvas");
-	// raylib finds the canvas through `#${Module.canvas.id}`.
-	canvas.id = "chicks";
-	canvas.setAttribute("aria-hidden", "true");
-	canvas.tabIndex = -1;
-	Object.assign(canvas.style, {
-		position: "fixed",
-		inset: "0",
-		width: "100%",
-		height: "100%",
-		zIndex: "-1",
-		pointerEvents: "none",
-		imageRendering: "pixelated",
-	});
-	document.body.prepend(canvas);
-
-	void load(canvas).catch((error: unknown) => {
-		console.warn("chicks background disabled:", error);
-		canvas.remove();
-	});
-}
-
-async function load(canvas: HTMLCanvasElement) {
-	const { default: createChicks } =
-		await import("../../game/zig-out/chicks.mjs");
-	const game = await createChicks({ canvas, print: () => {} });
-	// Off from an earlier visit: remove the flock before its first frame. They
-	// are all still eggs, which vanish without a death animation.
-	if (!chicksOn()) game._chicks_kill();
-	setChicks(game);
-
-	window.addEventListener(
-		"pointerup",
-		(e) => {
-			// Presses on the chick controls (chicks-controls.tsx) drop no seed.
-			if (
-				e.target instanceof Element &&
-				e.target.closest("[data-chicks-controls]")
-			)
-				return;
-			game._chicks_click(e.clientX, e.clientY, e.button);
+	return {
+		get chicks() {
+			return chicks();
 		},
-		{ capture: true, passive: true },
-	);
+		get on() {
+			return chicksOn();
+		},
+		setOn: (on: boolean) => {
+			const game = chicks();
+			if (!game || on === chicksOn()) return;
+			if (on) game._chicks_respawn();
+			else game._chicks_kill();
+			setOn(on);
+			try {
+				localStorage.setItem(storageKey, on ? "on" : "off");
+			} catch {
+				// Not remembered; the toggle still works for this page.
+			}
+		},
+		respawn: () => {
+			if (chicksOn()) chicks()?._chicks_respawn();
+		},
+
+		load,
+	};
 }
+/** The running game, once loaded (never, under reduced motion or without WebGL). */

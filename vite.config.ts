@@ -1,5 +1,6 @@
 import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
+import { fileRoutes } from "filesystem-routing/vite";
 import path from "path";
 import { defineConfig } from "vite-plus";
 import { spaPages } from "./plugins/spa-pages";
@@ -21,7 +22,7 @@ export default defineConfig({
 		arrowParens: "always",
 		bracketSameLine: false,
 		bracketSpacing: true,
-		ignorePatterns: ["dist/**", "game/**"],
+		ignorePatterns: ["dist/**", "game/**", "file-routes.d.ts"],
 	},
 	lint: {
 		ignorePatterns: ["dist/**", "game/**"],
@@ -35,11 +36,12 @@ export default defineConfig({
 		},
 	},
 	plugins: [
-		solid(),
+		// Also compile the `?pick=` route modules that fileRoutes emits.
+		solid({ extensions: [".jsx", ".tsx"] }),
+		fileRoutes({ dir: "src/routes", types: true }),
 		tailwindcss(),
 		zigBuild({ cwd: "game" }),
-		// Keep in sync with the routes in src/app.tsx.
-		spaPages({ routes: ["/experience", "/projects", "/libs"] }),
+		spaPages({ dir: "src/routes" }),
 	],
 	resolve: {
 		alias: {

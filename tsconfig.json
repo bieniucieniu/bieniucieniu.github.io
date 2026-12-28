@@ -2,6 +2,7 @@
 	"include": [
 		"src/**/*.ts",
 		"src/**/*.tsx",
+		"file-routes.d.ts",
 		"vite.config.ts",
 		"plugins/**/*.ts"
 	],

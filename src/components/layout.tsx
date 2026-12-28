@@ -1,10 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { For } from "solid-js";
+import { For, Show } from "solid-js";
 import { ChicksControls } from "@/components/chicks-controls";
 import { motion } from "@/components/motion";
 import { TextLink } from "@/components/text-link";
 import { Separator } from "@/components/ui/separator";
 import { contacts } from "@/lib/data";
+import { Chicks } from "@/lib/chicks";
 
 const nav = [
 	{ href: "/", label: "about" },
@@ -13,7 +14,10 @@ const nav = [
 	{ href: "/libs", label: "libs" },
 ];
 
-export default function Layout(props: { children?: JSX.Element }) {
+export default function Layout(props: {
+	children?: JSX.Element;
+	game?: Chicks;
+}) {
 	return (
 		<div class="mx-auto flex min-h-screen max-w-3xl flex-col gap-10 px-4 py-10 sm:px-6 sm:py-16">
 			<header class="flex flex-col gap-4">
@@ -50,7 +54,7 @@ export default function Layout(props: { children?: JSX.Element }) {
 					</For>
 				</ul>
 			</footer>
-			<ChicksControls />
+			<Show when={props.game}>{(it) => <ChicksControls game={it()} />}</Show>
 		</div>
 	);
 }
