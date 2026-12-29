@@ -1,7 +1,6 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { ChicksControls } from "@/components/chicks-controls";
-import { motion } from "@/components/motion";
 import { TextLink } from "@/components/text-link";
 import { Separator } from "@/components/ui/separator";
 import { contacts } from "@/lib/data";
@@ -61,16 +60,7 @@ export default function Layout(props: {
 
 /** Page body with a short fade-in on mount. */
 export function Page(props: { children: JSX.Element }) {
-	return (
-		<motion.div
-			class="flex flex-col gap-12"
-			initial={{ opacity: 0, y: 8 }}
-			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: 0.25 }}
-		>
-			{props.children}
-		</motion.div>
-	);
+	return <div class="flex flex-col gap-12">{props.children}</div>;
 }
 
 export function Section(props: {
