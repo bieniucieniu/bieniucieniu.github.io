@@ -11,6 +11,8 @@
 
 html {
 	scroll-behavior: smooth;
+	/* Keep the scrollbar's space on short pages, so the column doesn't jump between pages. */
+	scrollbar-gutter: stable;
 }
 
 body {
